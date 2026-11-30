@@ -1,21 +1,21 @@
 {
   "schema_version": 1,
-  "omp_version": "18.18.3",
-  "release_url": "https://github.com/can1357/oh-my-pi/releases/tag/v18.18.3",
-  "download_base": "https://github.com/can1357/oh-my-pi/releases/download/v18.18.3",
-  "sdk_revision": "21f1188cf88b2f534c092181968cd5a4d1a9c296",
+  "omp_version": "19.4.0",
+  "release_url": "https://github.com/can1357/oh-my-pi/releases/tag/v19.4.0",
+  "download_base": "https://github.com/can1357/oh-my-pi/releases/download/v19.4.0",
+  "sdk_revision": "b28a3d938dfc2dc51a94c4e068e7f5041f77379a",
   "assets": {
     "darwin-arm64": {
       "name": "omp-darwin-arm64",
-      "sha256": "87e8e593046dfb1047e359ad845648ffc8bda91aa59a9785690d5107f562c32d"
+      "sha256": "67b2cce774bd353c4d402a6ea1710ca3050603feeec60c2ac54ad453514bea62"
     },
     "darwin-x64": {
       "name": "omp-darwin-x64",
-      "sha256": "8c09dd1afafca855e817f5eb4f865a16fd31bb47a4bd205363cdf472ededb311"
+      "sha256": "90ae7c792429986fa153ecaa77549f89585862d27cf33c2feb3f63b0d58a0be6"
     },
     "linux-x64": {
       "name": "omp-linux-x64",
-      "sha256": "8c9a178fed74ec1da21aafb7d28cd9839b3b0c9e7d607c86cc3b6177355729f4"
+      "sha256": "2f1c455f5c29d349608971fbb0f2b188e94868924fd447ef5107ac43209463f5"
     }
   }
 }

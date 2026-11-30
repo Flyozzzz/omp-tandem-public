@@ -16,7 +16,7 @@ dependencies = [
     "mcp>=1.30,<2",
     "httpx>=0.28.1,<1",
     "pydantic>=2.11,<3",
-    "omp-rpc @ https://github.com/can1357/oh-my-pi/archive/21f1188cf88b2f534c092181968cd5a4d1a9c296.tar.gz#subdirectory=sdk/python/omp-rpc",
+    "omp-rpc @ https://github.com/can1357/oh-my-pi/archive/b28a3d938dfc2dc51a94c4e068e7f5041f77379a.tar.gz#subdirectory=sdk/python/omp-rpc",
 ]
 
 [project.scripts]
