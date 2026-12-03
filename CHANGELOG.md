@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- The OMP pin moves to `v19.4.0` (`b28a3d93`): the `omp-rpc` SDK, the binary
+  that the compatibility check downloads, and its official SHA-256 digests.
+  OMP 19.4.0 fixes OpenAI remote compaction when the history holds images or
+  the result of an earlier compaction. It also fixes a model switch away from
+  OpenAI after a remote compaction. Long peer tasks run on that path.
+- Focus tool discovery stays limited to OMP 18.1.13 and 18.18.3. OMP 19.1.0
+  replaced the `xd://` tool devices that focus uses to call a deferred tool, so
+  on 19.4.0 every host tool stays essential.
+- `scripts/verify_omp.py` asks the production discovery gate before the focus
+  transport check. On a runtime outside `DISCOVERY_VERSIONS` it asserts the
+  essential fallback (no deferred schemas, no `xd://` route, no classifier
+  request, identical first-request schema bytes) instead of deferral. The
+  evidence report records the gate result under `focus_discovery`.
+
 ## 3.21.1 — 2026-11-09
 
 A field report covering 14 failed tasks between 26 October and 7 November (OMP
