@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.21.2 — 2026-12-04
 
 - The OMP pin moves to `v19.4.0` (`b28a3d93`): the `omp-rpc` SDK, the binary
   that the compatibility check downloads, and its official SHA-256 digests.

@@ -835,7 +835,7 @@ sdist = { hash = "sha256:55c6a46d2e81e1f82d59632bc6d5bccec5eb7d7a3c0dad052041c96
 
 [[package]]
 name = "omp-tandem"
-version = "3.21.1"
+version = "3.21.2"
 source = { editable = "." }
 dependencies = [
     { name = "docker" },
