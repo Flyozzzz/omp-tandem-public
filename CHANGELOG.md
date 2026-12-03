@@ -10,6 +10,11 @@
 - Focus tool discovery stays limited to OMP 18.1.13 and 18.18.3. OMP 19.1.0
   replaced the `xd://` tool devices that focus uses to call a deferred tool, so
   on 19.4.0 every host tool stays essential.
+- `scripts/verify_omp.py` asks the production discovery gate before the focus
+  transport check. On a runtime outside `DISCOVERY_VERSIONS` it asserts the
+  essential fallback (no deferred schemas, no `xd://` route, no classifier
+  request, identical first-request schema bytes) instead of deferral. The
+  evidence report records the gate result under `focus_discovery`.
 
 ## 3.21.1 — 2026-11-09
 

@@ -1123,8 +1123,15 @@ def exercise_focus_transport(executable, root, agent, report):
     from omp_tandem import native_worker
     from omp_tandem.bridge import Bridge
     from omp_tandem.focus import FocusPolicy
-    from omp_tandem.focus_tools import CORE_ESSENTIAL
+    from omp_tandem.focus_tools import CORE_ESSENTIAL, discovery_capability
     from omp_tandem.jev_client import JevConfig
+
+    # Ask the production gate, not a copy of it: a runtime outside
+    # DISCOVERY_VERSIONS must keep every host tool essential, and that fallback is
+    # what the verifier then asserts instead of deferral.
+    capability = discovery_capability(executable, native_tools=("read",))
+    discoverable = bool(capability["supported"])
+    report["focus_discovery"] = capability
 
     project = root / "focus-project"
     project.mkdir()
@@ -1193,7 +1200,7 @@ def exercise_focus_transport(executable, root, agent, report):
                     ("focused_work", "work", True),
                 ):
                     with check(report, f"focus_transport_{label}") as evidence:
-                        deferred = consent and mode != "think"
+                        deferred = consent and mode != "think" and discoverable
                         prior_requests = len(decisions.requests)
                         steps = []
                         publications = {
@@ -1394,11 +1401,18 @@ def exercise_focus_transport(executable, root, agent, report):
                             byte_measurements=measurements[label],
                             focus_summary=bridge.focus.summary(started["task_id"]),
                         )
-            require(
-                measurements["focused"]["first"]["schema_bytes"]
-                < measurements["baseline"]["first"]["schema_bytes"],
-                "Deferred catalog did not reduce real first-request schema bytes",
-            )
+            if discoverable:
+                require(
+                    measurements["focused"]["first"]["schema_bytes"]
+                    < measurements["baseline"]["first"]["schema_bytes"],
+                    "Deferred catalog did not reduce real first-request schema bytes",
+                )
+            else:
+                require(
+                    measurements["focused"]["first"]["schema_bytes"]
+                    == measurements["baseline"]["first"]["schema_bytes"],
+                    "Unsupported runtime changed the first-request schema bytes",
+                )
             report["focus_transport"] = {
                 "route": "Bridge -> real FocusEngine/consent/journal -> NativeWorker -> pinned OMP",
                 "measurements": measurements,
@@ -1406,6 +1420,7 @@ def exercise_focus_transport(executable, root, agent, report):
                 "comparison": "Same fixture and callback catalog; focused interaction includes docs retrieval overhead",
                 "classifier_overhead": decisions.requests,
                 "model_usage": "Synthetic fixture only; no token, cache, price or universal savings inference",
+                "discovery": capability,
                 "scope": "Pinned runtime and openai-completions only; unknown runtime versions stay essential",
             }
         finally:
