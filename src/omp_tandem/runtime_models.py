@@ -4,8 +4,9 @@ from typing import Annotated, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-# Keep the user's diagnostic buffer; completion is event-driven.
-MAX_EVENT_HISTORY = 200_000
+# Completion is event-driven and nothing reads this buffer. Streamed updates carry the
+# whole partial message, so a large limit pins memory in the long-lived MCP server.
+MAX_EVENT_HISTORY = 1_000
 Mode = Literal["think", "analyze", "work"]
 ACTIVE = ("starting", "running", "waiting_input", "cancelling")
 ACTIVE_SQL = "(" + ",".join(f"'{status}'" for status in ACTIVE) + ")"

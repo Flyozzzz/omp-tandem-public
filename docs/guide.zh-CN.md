@@ -1003,7 +1003,7 @@ Launcher 已使用 non-editable generations。开发 Tandem 自身时先运行 `
 <a id="execution-and-accounting"></a>
 ## 执行配置与用量
 
-`execution` 控制计算，不控制权限。`quick` 默认 `thinking=low`、600 秒；`balanced` 默认 `high`、1800 秒；`deep` 默认 `high`、3600 秒。默认配置为 `balanced`，不是所有任务都固定使用 `high`。`mode` 与这些配置独立，选择更强模型或更深思考不会将 `think`／`analyze` 升级为 `work`。
+`execution` 控制计算，不控制权限。`quick` 默认 `thinking=low`、600 秒；`balanced` 默认 `high`、1800 秒（`work` 模式为 3600 秒）；`deep` 默认 `high`、3600 秒。默认配置为 `balanced`，不是所有任务都固定使用 `high`。`mode` 与这些配置独立，选择更强模型或更深思考不会将 `think`／`analyze` 升级为 `work`。
 
 **Deep 与 balanced 的默认推理级别同为 `high`，只是时限从 30 分钟增至 60 分钟，并非更高的 reasoning。** 选择前可查看工具参数说明和 `tandem_scope.execution_profiles`。目录展示默认值，不代表覆盖参数之后的 effective／actual 设置。
 
@@ -1897,7 +1897,7 @@ uv run --no-project --python '>=3.12' python -I \
 |---|---|
 | 并发 OMP 工作进程 | 共用一个状态基目录的所有项目命名空间合计 4 个 |
 | 每个对话的活动轮次 | 1 |
-| 单轮时限 | `balanced` 默认 1800 秒；`quick` 600 秒；`deep` 3600 秒；显式覆盖 1–7200 |
+| 单轮时限 | `balanced` 默认 1800 秒（`work` 模式 3600 秒）；`quick` 600 秒；`deep` 3600 秒；显式覆盖 1–7200 |
 | 问题截止时间 | 默认 300 秒；1–1800，同时受该轮截止时间限制 |
 | 任务/审查 MCP 等待 | 服务端最多 1200 秒；请求尚未完成时客户端如何处理属于客户端自身行为（在一次实测中，Claude Code 在 120 秒时将其转为后台任务）。`tandem_diagnose` 的上限仍为 25 秒 |
 | Desktop QA 等待 | `wait_seconds: null` 无服务端截止时间；客户端超时、取消与会话生命周期仍适用 |

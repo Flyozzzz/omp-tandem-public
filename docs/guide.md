@@ -1131,10 +1131,10 @@ Computation settings are independent of `think`/`analyze`/`work` permissions:
 | Profile | Thinking | Default turn budget |
 |---|---|---|
 | `quick` | `low` | 600 seconds |
-| `balanced` | `high` | 1800 seconds |
+| `balanced` | `high` | 1800 seconds; 3600 seconds in `work` mode |
 | `deep` | `high` | 3600 seconds |
 
-**Deep means the same default `high` reasoning with a longer deadline: 60 minutes instead of balanced's 30. It does not select a higher thinking level.** Before choosing, inspect `tandem_scope.execution_profiles` or the tool schema; their values describe defaults, not effective/actual settings after overrides.
+**Deep means the same default `high` reasoning with a longer deadline: 60 minutes instead of balanced's 30 (in `work` mode both are 60). It does not select a higher thinking level.** Before choosing, inspect `tandem_scope.execution_profiles` or the tool schema; their values describe defaults, not effective/actual settings after overrides.
 
 Pass `execution` to `tandem_start` or `tandem_continue`:
 
@@ -2008,7 +2008,7 @@ The bootstrap additionally handles `--doctor` and `--prepare`. Runtime options c
 |---|---|
 | Concurrent OMP workers | 4 across project namespaces sharing one state-base |
 | Active turns per conversation | 1 |
-| Turn budget | Default 1800 seconds; 1–7200 |
+| Turn budget | Default 1800 seconds, 3600 in `work` mode; 1–7200 |
 | Question deadline | Default 300 seconds; 1–1800, also bounded by the turn deadline |
 | Task/review MCP wait | Up to 1200 seconds server-side; what a client does with a still-outstanding request is its own behaviour (one measured Claude Code run moved it to a background task at 120 seconds) |
 | Desktop QA wait | `wait_seconds: null` has no server deadline; client timeout/cancellation and session lifetime still apply |

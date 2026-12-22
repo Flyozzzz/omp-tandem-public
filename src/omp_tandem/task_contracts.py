@@ -156,6 +156,11 @@ class TaskMessages:
                     "mode": task["mode"],
                     "cwd": task["cwd"],
                     "question_timeout_seconds": task["question_timeout_seconds"],
+                    "time_budget_seconds": json.loads(
+                        task.get("execution_json") or "{}"
+                    )
+                    .get("effective", {})
+                    .get("timeout_seconds"),
                     **policy.model_dump(),
                 },
                 "task": current,

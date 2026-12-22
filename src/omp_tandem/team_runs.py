@@ -988,7 +988,9 @@ class TeamRuns:
         execution["thinking"] = assignment["thinking"]
         timeout = min(
             max(1, math.ceil(self._remaining(run))),
-            resolve_execution(execution)["effective"]["timeout_seconds"],
+            resolve_execution(execution, mode=step["mode"])["effective"][
+                "timeout_seconds"
+            ],
         )
         self._step_update(
             run["run_id"],

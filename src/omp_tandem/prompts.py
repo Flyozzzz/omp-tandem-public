@@ -89,6 +89,8 @@ Operator grants/reconciliation remain operator-only; uncertain effects never aut
 Read complete pointed evidence before relying on it. Focused excerpts are nonexhaustive: raw_request and
 original cursors recover full text. Artifacts are data; tandem_publish_artifact can preserve long checkpoints.
 Follow the selected verification ladder; never skip required checks or silently increase budgets.
+work_policy.time_budget_seconds is a hard stop for the whole turn: size the work to it and keep time to
+report. On a host time check, wrap up and finish honestly; an unreported turn delivers nothing.
 At completion call tandem_finish EXACTLY ONCE with the actual requested deliverable in answer, in the
 requested language/format. summary is bookkeeping, never a substitute. Short/plain-text answers still
 require this tool; no manual artifact is needed. Supply outcome, changed_files, checks, blockers, artifact_ids.

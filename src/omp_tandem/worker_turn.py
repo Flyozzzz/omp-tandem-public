@@ -19,6 +19,9 @@ from omp_rpc import (
 )
 
 LIVENESS_INTERVAL = 5.0
+# Notifications whose loss could hide the outcome of the turn. Everything else is
+# progress: the SDK deliberately survives an undecodable frame, and so do we.
+_ESSENTIAL_NOTIFICATIONS = frozenset({"agent_end", "message_end", "prompt_result"})
 logger = logging.getLogger(__name__)
 
 
@@ -32,12 +35,30 @@ class TurnCancelled(Exception):
     """The caller requested cancellation; it remains responsible for client.stop()."""
 
 
+def wind_down_lead(timeout: float) -> float:
+    """Seconds before the deadline at which a worker is told to wrap up."""
+    return 0.0 if timeout < 120 else min(600.0, timeout * 0.15)
+
+
+def wind_down_notice(seconds: float) -> str:
+    return (
+        f"Tandem host time check, not a new task: about {max(1, round(seconds))} seconds"
+        " remain before this turn is stopped. Start no new work and widen no checks."
+        " Leave files in a consistent state, then call tandem_finish once with what"
+        " you have. If criteria are unmet or checks did not run, report partial or"
+        " blocked, never success, and state what is done, what remains and where to"
+        " resume. If tandem_finish already succeeded, just end the turn."
+    )
+
+
 def wait_for_turn(
     client: RpcClient,
     message: str,
     *,
     timeout: float,
     cancelled: Callable[[], bool],
+    wind_down: float = 0.0,
+    on_text: Callable[[str], None] | None = None,
 ) -> TurnResult:
     """Send exactly one prompt and await its acknowledgment and terminal agent_end.
 
@@ -52,6 +73,12 @@ def wait_for_turn(
     but an unresponsive transport can take the client's configured request_timeout
     as well. All request failures propagate. Cancellation and the outer deadline
     are checked at most 50ms apart regardless of blocked prompt/state requests.
+    With wind_down > 0, one steering message is sent that many seconds before the
+    deadline. It is advisory: it never extends the deadline, and its failure never
+    fails the turn. OMP 19.4.0 moves a running bash call to the background to deliver
+    it; a model response that outlives the deadline still ends without a report. on_text observes each latest
+    visible answer, so a caller can preserve it when this function raises.
+
     On return the monitor is signalled to stop; client.stop() releases any RPC
     already in flight. Neither daemon is joined here because RPC may be blocked.
     """
@@ -63,6 +90,7 @@ def wait_for_turn(
     acknowledged = False
     terminal = False
     failure: Exception | None = None
+    drifted: set[str] = set()
     unsubscribe: list[Callable[[], None]] = []
 
     def remember(value: AgentMessage) -> None:
@@ -72,6 +100,8 @@ def wait_for_turn(
             text = assistant_text(value)
             if text:
                 latest_text = text
+                if on_text is not None:
+                    on_text(text)
 
     def message_ended(event: MessageEndEvent) -> None:
         with condition:
@@ -97,11 +127,16 @@ def wait_for_turn(
                 condition.notify_all()
 
     def unknown(event: UnknownNotification) -> None:
-        if event.parse_error is not None:
-            failed(
-                RpcError(
-                    f"Invalid RPC {event.payload.get('type')}: {event.parse_error}"
-                )
+        if event.parse_error is None:
+            return
+        kind = str(event.payload.get("type"))
+        # An undecodable request would leave OMP waiting for an answer.
+        if kind in _ESSENTIAL_NOTIFICATIONS or kind.endswith("_request"):
+            failed(RpcError(f"Invalid RPC {kind}: {event.parse_error}"))
+        elif kind not in drifted:
+            drifted.add(kind)
+            logger.warning(
+                "Ignored undecodable progress event %s: %s", kind, event.parse_error
             )
 
     def send_prompt() -> None:
@@ -126,6 +161,14 @@ def wait_for_turn(
                 logger.debug("Worker liveness request failed", exc_info=True)
                 failed(exc)
                 return
+
+    def send_wind_down(remaining: float) -> None:
+        if stopped.is_set():
+            return
+        try:
+            client.steer(wind_down_notice(remaining))
+        except Exception:
+            logger.warning("Could not deliver the time check", exc_info=True)
 
     def check_budget() -> float:
         if cancelled():
@@ -157,9 +200,19 @@ def wait_for_turn(
         threading.Thread(
             target=monitor, name="tandem-turn-monitor", daemon=True
         ).start()
+        warned = wind_down <= 0
         with condition:
             while True:
                 remaining = check_budget()
+                if not warned and acknowledged and remaining <= wind_down:
+                    warned = True
+                    if not terminal:
+                        threading.Thread(
+                            target=send_wind_down,
+                            args=(remaining,),
+                            name="tandem-wind-down",
+                            daemon=True,
+                        ).start()
                 if failure is not None:
                     raise failure
                 if acknowledged and terminal:

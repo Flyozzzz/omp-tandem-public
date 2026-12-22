@@ -1,5 +1,41 @@
 # Changelog
 
+## 3.22.0 — 2026-12-23
+
+Read against the local task history of one operator: 2124 tasks, 85 failed, and 37 of
+those 85 were stopped by their own time limit after 27 hours of work in total. 36 of
+the 37 returned neither a report nor any text.
+
+- A worker now knows its time limit. The brief carries
+  `work_policy.time_budget_seconds`, and the host sends one time check before the
+  deadline (15% of the budget, at most 10 minutes; none for turns under 2 minutes)
+  asking it to stop starting work and report honestly. Measured on OMP 19.4.0: the
+  message arrives during a running `bash` call, which moves to the background and
+  is not killed. The deadline itself does not move, and a model response that
+  outlives it still ends without a report.
+- The default limit for `work` turns is 60 minutes, up from 30. In the same history 17
+  of 129 continued `work` turns on the 30-minute default ran out of time, against 6 of
+  127 on a 60-minute default. `think` and `analyze` keep 30 minutes, and an explicit
+  limit is never changed. A limit nobody chose now follows the mode of the next turn;
+  `effective.timeout_source` reports `default`, `explicit` or `inherited`.
+- A turn that ends by timeout, cancellation or a transport error keeps its last visible
+  text as the answer. The timeout error already told the operator to inspect "the
+  preserved answer", but the text was discarded. Status and error are unchanged.
+- An undecodable progress event no longer fails the turn. This is the failure class of
+  3.21.1: one unknown `auto_compaction_start.action` discarded hours of work. Frames
+  that carry the outcome (`message_end`, `agent_end`, `prompt_result`) and requests
+  that need an answer still fail; other drift is logged once per type.
+- The MCP server no longer retains 200,000 streamed events per turn. Nothing has read
+  that buffer since completion became event-driven, and streamed updates carry the
+  whole partial message. The limit is 1,000. On a synthetic turn of 18,000 updates the
+  server kept 7 MB afterwards instead of 98 MB. Three live servers had reached 2.0 to
+  2.5 GB resident; how much of that this buffer explains was not measured.
+- Reading shared-work events decodes only the event kind and actor in SQL instead of
+  parsing the embedded card twice: 0.69 s to 0.10 s for 874 events (182 MB).
+  The 50 ms cancellation poll no longer runs a recovery sweep.
+- The bootstrap test fixture links its interpreter instead of copying it, so 11 tests
+  no longer fail when the suite runs on a `uv`-managed Python.
+
 ## 3.21.2 — 2026-12-04
 
 - The OMP pin moves to `v19.4.0` (`b28a3d93`): the `omp-rpc` SDK, the binary

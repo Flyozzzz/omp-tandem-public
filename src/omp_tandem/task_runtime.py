@@ -356,6 +356,7 @@ class TaskRuntime:
             previous=previous_execution,
             model=model,
             timeout_seconds=timeout_seconds,
+            mode=mode,
         )
         question_timeout_seconds = question_timeout_seconds or 300
         roots = tuple(

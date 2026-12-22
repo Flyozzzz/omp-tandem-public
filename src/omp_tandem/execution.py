@@ -20,6 +20,8 @@ PROFILES = {
     "balanced": {"thinking": "high", "timeout_seconds": 1800},
     "deep": {"thinking": "high", "timeout_seconds": 3600},
 }
+# Implementation turns routinely outlast the balanced reading budget.
+WORK_BALANCED_TIMEOUT_SECONDS = 3600
 TOKEN_FIELDS = {
     "input": "input",
     "output": "output",
@@ -36,7 +38,12 @@ def profile_catalog() -> dict:
             **settings,
             "description": (
                 f"Defaults to {settings['thinking']} thinking with a "
-                f"{settings['timeout_seconds']}-second deadline."
+                f"{settings['timeout_seconds']}-second deadline"
+                + (
+                    f" ({WORK_BALANCED_TIMEOUT_SECONDS} seconds in work mode)."
+                    if name == "balanced"
+                    else "."
+                )
                 + (
                     " Uses the same thinking level as balanced with a longer "
                     "deadline, not higher reasoning."
@@ -150,8 +157,20 @@ def failure_fact(execution_json, status) -> dict | None:
     }
 
 
-def resolve_execution(options=None, *, previous=None, model=None, timeout_seconds=None):
-    """Explicit timeout > option override > selected profile > inherited settings."""
+def _default_timeout(profile, mode):
+    if profile == "balanced" and mode == "work":
+        return WORK_BALANCED_TIMEOUT_SECONDS
+    return PROFILES[profile]["timeout_seconds"]
+
+
+def resolve_execution(
+    options=None, *, previous=None, model=None, timeout_seconds=None, mode=None
+):
+    """Explicit timeout > option override > selected profile > inherited settings.
+
+    An inherited timeout nobody chose follows the new turn's mode. Turns recorded
+    without timeout_source keep their stored value: its origin is unknown.
+    """
     options = ExecutionOptions.model_validate(options or {})
     requested = options.model_dump(exclude_unset=True, exclude_none=True)
     effective = {
@@ -159,8 +178,10 @@ def resolve_execution(options=None, *, previous=None, model=None, timeout_second
         "purpose": options.purpose,
         "model": model or None,
         **PROFILES["balanced"],
+        "timeout_source": "default",
     }
     if previous:
+        effective["timeout_source"] = "inherited"
         effective.update(
             {
                 key: value
@@ -169,7 +190,11 @@ def resolve_execution(options=None, *, previous=None, model=None, timeout_second
             }
         )
     if "profile" in requested:
-        effective.update(profile=options.profile, **PROFILES[options.profile])
+        effective.update(
+            profile=options.profile,
+            **PROFILES[options.profile],
+            timeout_source="default",
+        )
     effective.update(
         {
             key: value
@@ -181,6 +206,10 @@ def resolve_execution(options=None, *, previous=None, model=None, timeout_second
         explicit = ExecutionOptions(timeout_seconds=timeout_seconds).timeout_seconds
         effective["timeout_seconds"] = explicit
         requested["api_timeout_seconds"] = explicit
+    if {"timeout_seconds", "api_timeout_seconds"} & requested.keys():
+        effective["timeout_source"] = "explicit"
+    if effective["timeout_source"] == "default":
+        effective["timeout_seconds"] = _default_timeout(effective["profile"], mode)
     return {"requested": requested, "effective": effective}
 
 
