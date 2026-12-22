@@ -36,7 +36,7 @@ print("fake dependency stderr", file=sys.stderr)
 if os.environ.get("FAKE_UV_FAIL"):
     (environment / "partial-install").touch()
     sys.exit(7)
-venv.EnvBuilder(with_pip=False).create(environment)
+venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
 python = environment / "bin" / "python"
 site = subprocess.check_output([str(python), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], text=True).strip()
 shutil.copytree(root / "src" / "omp_tandem", Path(site) / "omp_tandem")

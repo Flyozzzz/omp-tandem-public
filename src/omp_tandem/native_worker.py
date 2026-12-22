@@ -47,7 +47,7 @@ from .task_store import TaskStore
 from .team_models import TEAM_MODEL_PROVIDER
 from .work_access import WorkToolRequest, observation_token, perform_work
 from .work_items import shell_permission
-from .worker_turn import TurnCancelled, wait_for_turn
+from .worker_turn import TurnCancelled, wait_for_turn, wind_down_lead
 
 logger = logging.getLogger(__name__)
 NATIVE_SCHEMAS = {
@@ -513,6 +513,12 @@ class NativeWorker:
         )
         listeners = []
         status, answer, error = "failed", "", None
+        latest_text = ""
+
+        def remember_text(value):
+            nonlocal latest_text
+            latest_text = value
+
         try:
             task = self.tasks.get(task_id)
             settings = (
@@ -613,8 +619,7 @@ class NativeWorker:
                 executable=self.executable,
                 cwd=task["cwd"],
                 provider=TEAM_MODEL_PROVIDER if subscription_locked else None,
-                # Preserve the user's larger diagnostic buffer, but completion is event-driven.
-                max_event_history=task["event_history_limit"] or MAX_EVENT_HISTORY,
+                max_event_history=MAX_EVENT_HISTORY,
                 model=settings["effective"]["model"],
                 thinking=settings["effective"]["thinking"],
                 session_dir=self.tasks.root / "sessions",
@@ -740,7 +745,12 @@ class NativeWorker:
                 client,
                 message,
                 timeout=remaining,
-                cancelled=lambda: bool(self.tasks.get(task_id)["cancel_requested"]),
+                # Polled every 50 ms: read the flag without a recovery sweep.
+                cancelled=lambda: bool(
+                    self.tasks.get(task_id, refresh=False)["cancel_requested"]
+                ),
+                wind_down=wind_down_lead(remaining),
+                on_text=remember_text,
             )
             message = turn.assistant_message or {}
             answer = turn.assistant_text
@@ -847,6 +857,10 @@ class NativeWorker:
             report = parse_outcome(task["report_json"]) if task["report_json"] else None
             if report is not None:
                 answer = report.answer
+            elif not answer:
+                # A turn that ended by exception still said something; its status
+                # and error keep it from reading as a completed answer.
+                answer = latest_text
             artifact_ids = []
             try:
                 if answer:

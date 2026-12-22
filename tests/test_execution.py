@@ -173,6 +173,8 @@ for line in sys.stdin:
                        'content': [{'type': 'text', 'text': 'working'}], 'stopReason': 'toolUse', 'usage': usage}
             messages.append(message)
             emit({'type': 'message_end', 'message': message})
+        if goal == 'hang':
+            continue
         if goal == 'fail':
             emit({'type': 'agent_end', 'isTerminal': True, 'messages': messages + [
                 {'role': 'assistant', 'stopReason': 'error', 'errorMessage': 'provider failed', 'content': []}]})
@@ -264,6 +266,26 @@ class NativeExecutionTests(unittest.TestCase):
         self.assertEqual(result["execution"]["actual"]["thinking"], "low")
         self.assertEqual(result["execution"]["effective"]["thinking"], "max")
         self.assertIsNone(result["usage"]["task"]["cost"]["value"])
+
+    def test_expired_turn_keeps_its_last_visible_text_and_stays_failed(self):
+        job = self.bridge.runtime.start(
+            prompt="hang", cwd=str(self.root), mode="think", timeout_seconds=2
+        )
+        result = self.wait(job["task_id"])
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("Task budget exhausted", result["error"])
+        self.assertEqual(result["answer"], "working")
+        self.assertIsNone(self.bridge.tasks.get(job["task_id"])["report_json"])
+
+    def test_worker_message_states_the_time_budget(self):
+        job = self.bridge.runtime.start(
+            prompt="ok", cwd=str(self.root), mode="think", timeout_seconds=7
+        )
+        self.wait(job["task_id"])
+        message = json.loads(
+            self.bridge.runtime.messages.build(self.bridge.tasks.get(job["task_id"]))
+        )
+        self.assertEqual(message["work_policy"]["time_budget_seconds"], 7)
 
     def test_failed_turn_preserves_known_model_rounds(self):
         job = self.bridge.runtime.start(

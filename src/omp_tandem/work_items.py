@@ -7013,7 +7013,8 @@ class WorkStore:
             )
         with self._read_connection() as db:
             rows = db.execute(
-                "SELECT rowid AS event_id, work_id, revision, event FROM work_events WHERE rowid>? ORDER BY rowid LIMIT ?",
+                # An event embeds the whole card; decode only the two fields used.
+                "SELECT rowid AS event_id, work_id, revision, json_extract(event,'$.kind') AS kind, json_extract(event,'$.actor') AS actor FROM work_events WHERE rowid>? ORDER BY rowid LIMIT ?",
                 (after, limit),
             )
             return [
@@ -7021,8 +7022,8 @@ class WorkStore:
                     "event_id": row["event_id"],
                     "work_id": row["work_id"],
                     "revision": row["revision"],
-                    "kind": json.loads(row["event"])["kind"],
-                    "actor": json.loads(row["event"])["actor"],
+                    "kind": row["kind"],
+                    "actor": row["actor"],
                 }
                 for row in rows
             ]

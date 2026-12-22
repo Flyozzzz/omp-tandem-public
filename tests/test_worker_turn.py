@@ -22,7 +22,12 @@ from omp_rpc import (
     RpcTimeoutError,
 )
 
-from omp_tandem.worker_turn import TurnCancelled, TurnResult, wait_for_turn
+from omp_tandem.worker_turn import (
+    TurnCancelled,
+    TurnResult,
+    wait_for_turn,
+    wind_down_lead,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -89,9 +94,24 @@ for line in sys.stdin:
             end([answer("intermediate")], isTerminal=False)
         elif mode == "terminal_before_ack":
             end([answer("complete before ack")], isTerminal=True)
+        elif mode == "says_then_hangs":
+            emit({"type": "message_end", "message": answer("found the cause", "toolUse")})
+        elif mode == "drift_then_done":
+            emit({"type": "auto_compaction_start", "reason": "threshold",
+                  "action": "a-future-action"})
+            end([answer("survived drift")], isTerminal=True)
+        elif mode == "malformed_message":
+            emit({"type": "message_end", "message": "invalid"})
         elif mode == "malformed_terminal":
             emit({"type": "agent_end", "messages": "invalid", "isTerminal": True})
         emit({"type": "agent_start"})
+    elif command == "steer":
+        if mode == "refuses_steer":
+            reply(request, success=False, error="steering refused")
+            end([answer("finished anyway")], isTerminal=True)
+        else:
+            reply(request)
+            end([answer(request["message"])], isTerminal=True)
     elif command == "release":
         reply(request)
         if mode == "phased":
@@ -268,6 +288,63 @@ class WorkerTurnTests(unittest.TestCase):
             wait_for_turn(
                 client, "malformed_terminal", timeout=3, cancelled=lambda: False
             )
+
+    def test_undecodable_message_still_fails_the_turn(self):
+        with self.peer() as client, self.assertRaises(RpcError):
+            wait_for_turn(
+                client, "malformed_message", timeout=3, cancelled=lambda: False
+            )
+
+    def test_undecodable_progress_event_does_not_discard_the_turn(self):
+        with (
+            self.peer() as client,
+            self.assertLogs("omp_tandem.worker_turn", "WARNING") as logs,
+        ):
+            result = wait_for_turn(
+                client, "drift_then_done", timeout=3, cancelled=lambda: False
+            )
+        self.assertEqual(result.assistant_text, "survived drift")
+        self.assertIn("auto_compaction_start", "".join(logs.output))
+
+    def test_visible_text_reaches_the_caller_when_the_deadline_ends_the_turn(self):
+        seen = []
+        with self.peer() as client, self.assertRaises(TimeoutError):
+            wait_for_turn(
+                client,
+                "says_then_hangs",
+                timeout=0.6,
+                cancelled=lambda: False,
+                on_text=seen.append,
+            )
+        self.assertEqual(seen, ["found the cause"])
+
+    def test_worker_is_told_to_wrap_up_before_the_deadline(self):
+        with self.peer() as client:
+            result = wait_for_turn(
+                client, "wait", timeout=3, cancelled=lambda: False, wind_down=2.8
+            )
+        self.assertIn("time check", result.assistant_text)
+        self.assertIn("about 3 seconds", result.assistant_text)
+
+    def test_refused_time_check_never_fails_the_turn(self):
+        with (
+            self.peer() as client,
+            self.assertLogs("omp_tandem.worker_turn", "WARNING"),
+        ):
+            result = wait_for_turn(
+                client,
+                "refuses_steer",
+                timeout=3,
+                cancelled=lambda: False,
+                wind_down=2.8,
+            )
+            time.sleep(0.2)
+        self.assertEqual(result.assistant_text, "finished anyway")
+
+    def test_wind_down_lead_scales_and_skips_short_turns(self):
+        self.assertEqual(wind_down_lead(60), 0)
+        self.assertEqual(wind_down_lead(1800), 270)
+        self.assertEqual(wind_down_lead(7200), 600)
 
 
 if __name__ == "__main__":
