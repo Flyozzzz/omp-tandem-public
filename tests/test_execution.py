@@ -40,6 +40,32 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual(changed["effective"]["timeout_seconds"], 3600)
         self.assertEqual(changed["effective"]["thinking"], "high")
 
+    def test_work_mode_gets_an_hour_unless_someone_chose_a_limit(self):
+        def limit(*args, **kwargs):
+            return resolve_execution(*args, **kwargs)["effective"]["timeout_seconds"]
+
+        self.assertEqual(limit(mode="work"), 3600)
+        self.assertEqual(limit(mode="analyze"), 1800)
+        self.assertEqual(limit({"profile": "balanced"}, mode="work"), 3600)
+        self.assertEqual(limit({"profile": "quick"}, mode="work"), 600)
+        self.assertEqual(limit({"timeout_seconds": 1800}, mode="work"), 1800)
+
+        # A limit nobody chose follows the mode of the next turn, both ways.
+        analysis = resolve_execution(mode="analyze")["effective"]
+        work = resolve_execution(previous=analysis, mode="work")["effective"]
+        self.assertEqual(work["timeout_seconds"], 3600)
+        self.assertEqual(limit(previous=work, mode="analyze"), 1800)
+
+        # A chosen limit persists across continuations, even at the default value.
+        chosen = resolve_execution(timeout_seconds=1800, mode="analyze")["effective"]
+        kept = resolve_execution(previous=chosen, mode="work")["effective"]
+        self.assertEqual(kept["timeout_seconds"], 1800)
+        self.assertEqual(limit(previous=kept, mode="work"), 1800)
+
+        # Older records do not say where the value came from, so it is kept.
+        legacy = {k: v for k, v in analysis.items() if k != "timeout_source"}
+        self.assertEqual(limit(previous=legacy, mode="work"), 1800)
+
     def test_coordination_purpose_is_turn_local_even_when_other_settings_inherit(self):
         first = resolve_execution({"purpose": "coordination", "thinking": "low"})
         inherited = resolve_execution(previous=first["effective"])

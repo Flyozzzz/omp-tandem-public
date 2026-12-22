@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.22.0 — 2026-12-23
 
 Read against the local task history of one operator: 2124 tasks, 85 failed, and 37 of
 those 85 were stopped by their own time limit after 27 hours of work in total. 36 of
@@ -13,6 +13,11 @@ the 37 returned neither a report nor any text.
   message arrives during a running `bash` call, which moves to the background and
   is not killed. The deadline itself does not move, and a model response that
   outlives it still ends without a report.
+- The default limit for `work` turns is 60 minutes, up from 30. In the same history 17
+  of 129 continued `work` turns on the 30-minute default ran out of time, against 6 of
+  127 on a 60-minute default. `think` and `analyze` keep 30 minutes, and an explicit
+  limit is never changed. A limit nobody chose now follows the mode of the next turn;
+  `effective.timeout_source` reports `default`, `explicit` or `inherited`.
 - A turn that ends by timeout, cancellation or a transport error keeps its last visible
   text as the answer. The timeout error already told the operator to inspect "the
   preserved answer", but the text was discarded. Status and error are unchanged.
