@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 # Completion is event-driven and nothing reads this buffer. Streamed updates carry the
 # whole partial message, so a large limit pins memory in the long-lived MCP server.
-MAX_EVENT_HISTORY = 1_000
+MAX_EVENT_HISTORY = 16
 Mode = Literal["think", "analyze", "work"]
 ACTIVE = ("starting", "running", "waiting_input", "cancelling")
 ACTIVE_SQL = "(" + ",".join(f"'{status}'" for status in ACTIVE) + ")"

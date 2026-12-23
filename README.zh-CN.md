@@ -95,7 +95,7 @@ Python 依赖会自动在私有缓存中准备。OMP 安装和提供商认证仍
 
 参见[精简视图、运行身份与恢复](docs/guide.zh-CN.md#compact-contracts)、[操作者解除阻塞](docs/guide.zh-CN.md#operator-unblock)。提示与通知不授予权限；解除阻塞不会恢复或授权工作。验收、应用和发布是各自独立的决定。
 
-最新已发布版本为 **[3.23.0](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.23.0)**。审查不再因缺少相邻文件而中止。
+最新已发布版本为 **[3.23.1](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.23.1)**。已完成的任务现在会立即释放内存。
 
 **3.23.0 新增：**独立审查者可自行打开被审查提交中的其他已提交文件，因此审查不再因快照缺少调用方或配置而以部分完成结束。纠正审查后，一次调用即可关闭修复有效的发现，同一文件中更早的未解决发现也会以可直接声明的形式列出。服务器说明现在不超过 Claude Code 保留的 4,096 个字符；此前关于等待结果的部分会被截断。固定的 OMP 版本仍为 19.4.0。
 

@@ -1,15 +1,19 @@
 """Computation and per-turn accounting regressions, without provider credentials."""
 
+import gc
 import json
 import tempfile
 import time
 import unittest
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
+from unittest.mock import patch
 
 from pydantic import ValidationError
 
+from omp_tandem import native_worker
 from omp_tandem.bridge import Bridge
 from omp_tandem.execution import (
     ExecutionOptions,
@@ -302,6 +306,44 @@ class NativeExecutionTests(unittest.TestCase):
         self.assertIn("Task budget exhausted", result["error"])
         self.assertEqual(result["answer"], "working")
         self.assertIsNone(self.bridge.tasks.get(job["task_id"])["report_json"])
+
+    def test_finished_worker_is_released_without_a_garbage_collection(self):
+        # An idle server allocates little, so Python may not run a full collection
+        # for hours; a client kept alive by a cycle pins its streamed events.
+        clients = []
+
+        class Recorded(native_worker._OwnedRpcClient):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                clients.append(weakref.ref(self))
+
+        gc.collect()
+        gc.disable()
+        self.addCleanup(gc.enable)
+        # Captured log records would keep the traceback, and with it the client.
+        with (
+            patch.object(native_worker, "_OwnedRpcClient", Recorded),
+            patch.object(native_worker, "logger"),
+        ):
+            for goal, status, limit in (
+                ("ok", "completed", 7),
+                ("fail", "failed", 7),
+                ("hang", "failed", 2),
+            ):
+                with self.subTest(goal=goal):
+                    job = self.bridge.runtime.start(
+                        prompt=goal,
+                        cwd=str(self.root),
+                        mode="think",
+                        timeout_seconds=limit,
+                    )
+                    self.assertEqual(self.wait(job["task_id"])["status"], status)
+                    # The terminal status is stored just before the thread returns.
+                    until = time.monotonic() + 5
+                    while clients[-1]() is not None and time.monotonic() < until:
+                        time.sleep(0.02)
+                    self.assertIsNone(clients[-1]())
+        self.assertEqual(len(clients), 3)
 
     def test_worker_message_states_the_time_budget(self):
         job = self.bridge.runtime.start(
