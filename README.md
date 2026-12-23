@@ -93,9 +93,9 @@ The agent uses `tandem_review_run`: a saved staged/index snapshot, one independe
 
 See [compact views, runtime identity and recovery](docs/guide.md#compact-contracts) and [operator blocker resolution](docs/guide.md#operator-unblock). Hints and notifications grant no authority; resolving a blocker never resumes or authorizes work. Independent acceptance is separate from operator application and publication.
 
-Latest published release: **[3.23.1](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.23.1)**. A finished task now releases its memory at once.
+Latest published release: **[3.24.0](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.24.0)**. It runs OMP 19.8.11.
 
-**New in 3.23.0:** an independent reviewer can open other committed files of the reviewed commit, so a review no longer ends as partial because the capture left out a caller or a config file. After a corrective review, one call closes the findings whose fixes hold, and earlier open findings in the same files are listed ready to declare. The server instructions now fit the 4,096 characters Claude Code keeps; the part about waiting for results used to be cut off. The OMP pin stays at 19.4.0.
+**New in 3.24.0:** the OMP pin moves from 19.4.0 to 19.8.11, which uses less memory in long tasks. Since 3.23.1 a finished task also frees its memory in the tandem server at once. Since 3.23.0 an independent reviewer can open other committed files of the reviewed commit, and one call closes the findings whose fixes hold.
 
 **Earlier, in 3.21.1:** OMP can compact a long conversation on the provider side and reports it as an `auto_compaction_start` event with the action `remote`. The pinned OMP RPC SDK accepted only `context-full`, `handoff`, `shake` and `snapcompact`, raised `RpcError` on the new value, and the worker exited right after the compaction was written, losing the work and leaving a held `tandem_work` step in `recovery_required`. The SDK pin moves to OMP 18.18.3, whose wire schema accepts `remote`, and a regression test now rejects any pin that does not. Tasks already failed this way are recovered through the usual operator path (`pause`, `reconcile --resolution retry --confirm-stopped`, `resume`).
 
