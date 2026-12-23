@@ -75,7 +75,7 @@ def wait_for_turn(
     are checked at most 50ms apart regardless of blocked prompt/state requests.
     With wind_down > 0, one steering message is sent that many seconds before the
     deadline. It is advisory: it never extends the deadline, and its failure never
-    fails the turn. OMP 19.4.0 moves a running bash call to the background to deliver
+    fails the turn. OMP moves a running bash call to the background to deliver
     it; a model response that outlives the deadline still ends without a report. on_text observes each latest
     visible answer, so a caller can preserve it when this function raises.
 

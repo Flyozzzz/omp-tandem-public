@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.24.0 — 2026-12-23
+
+- The OMP pin moves from 19.4.0 to 19.8.11, binary and `omp-rpc` SDK together. For long
+  tasks, OMP now uses less memory after compaction and releases the messages of closed
+  sessions. No tandem tool or setting changes.
+- Checked on the official 19.8.11 binary: the full compatibility run, and several tandem
+  tool calls sent in one model message, which behave as they did on 19.4.0.
+- In `work` tasks OMP's own `bash` no longer accepts `async`. A command still running after
+  60 seconds moves to the background, and `cmd &` returns at once.
+
 ## 3.23.1 — 2026-12-23
 
 - A finished task releases its memory at once. The OMP client kept a reference to itself,
