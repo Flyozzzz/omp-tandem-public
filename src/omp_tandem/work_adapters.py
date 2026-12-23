@@ -294,7 +294,8 @@ def _prompt(attempt, plan, workspace, decisions=()):
             "note, evidence, exact submission_id). Only a success report may open action=compare, "
             "which reveals the author's note through the author section; then accept or reject. "
             "You may reject or block directly from the independent report. "
-            "Missing context requires a new snapshot/attempt, not free-text clarification "
+            "Read other committed files with section=repository before calling context missing. "
+            "Material that is not there requires a new snapshot/attempt, not free-text clarification "
             "within this stage; record blocked/partial and identify exact missing paths.\n"
             if independent
             else ""

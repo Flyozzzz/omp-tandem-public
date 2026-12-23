@@ -56,9 +56,17 @@ def _capture_error(error: bytes) -> tuple[str, dict | None]:
 
 class ReviewRuns:
     def __init__(
-        self, tasks, reviews, start_task, read_task, reply_task, cancel_task, owner
+        self,
+        tasks,
+        reviews,
+        start_task,
+        read_task,
+        reply_task,
+        cancel_task,
+        owner,
+        findings=None,
     ):
-        self.tasks, self.reviews = tasks, reviews
+        self.tasks, self.reviews, self.findings = tasks, reviews, findings
         self.automation = AutomationBudget(tasks.path)
         self.start_task, self.read_task = start_task, read_task
         self.reply_task, self.cancel_task = reply_task, cancel_task
@@ -439,6 +447,14 @@ class ReviewRuns:
                 else None
             )
         review_info = self.reviews.info(run["review_id"]) if run["review_id"] else None
+        followup = (
+            self.findings.followup(run["review_id"], identifiers)
+            if self.findings is not None
+            and run["review_id"]
+            and identifiers
+            and status == "completed"
+            else None
+        )
         # A reserved run carries no request yet, so every field here is optional.
         payload = json.loads(run["payload_json"]) if run["payload_json"] else {}
         author = payload.get("request") or {}
@@ -517,6 +533,7 @@ class ReviewRuns:
                     ("comparison", comparison),
                 )
             },
+            **({"findings_followup": followup} if followup else {}),
             **({"blocked_on": blocked_on} if blocked_on else {}),
             **(
                 {"request_transport": json.loads(run["request_transport_json"])}
@@ -835,7 +852,9 @@ class ReviewRuns:
         key = _sha(
             _json(
                 {
-                    "schema": 1,
+                    # 2: reviewers can read the committed tree, so a gap recorded
+                    # under schema 1 may no longer be one.
+                    "schema": 2,
                     "request": payload["request"],
                     "code_fingerprint": snapshot["code_fingerprint"],
                     "execution": payload.get("execution"),

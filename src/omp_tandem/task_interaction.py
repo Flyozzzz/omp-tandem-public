@@ -35,12 +35,14 @@ class TaskInteraction:
         projects: ProjectContextStore,
         findings: FindingStore,
         work_items,
+        reviews,
     ):
         self.tasks = tasks
         self.artifacts = artifacts
         self.projects = projects
         self.findings = findings
         self.work_items = work_items
+        self.reviews = reviews
 
     def _independent(self, task_id, task):
         attempt = self.work_items.stage_attempt(task_id)
@@ -49,6 +51,35 @@ class TaskInteraction:
         # Low-level snapshot tasks and review runs have the same clarification
         # boundary; legacy managed attempts retain their recorded disclosure mode.
         return bool(task["review_id"] and task["review_stage"] == "independent")
+
+    def _readable_now(self, task_id, request):
+        """Requested files the pinned commit already holds; asking is not needed."""
+        paths = extract_request(request.context)["requested_paths"]
+        if not paths:
+            return None
+        task = self.tasks.get(task_id, refresh=False)
+        if not self._independent(task_id, task):
+            return None
+        attempt = self.work_items.stage_attempt(task_id) or {}
+        review_id = task["review_id"] or attempt.get("review_id")
+        available = (
+            self.reviews.unread_repository_paths(review_id, paths) if review_id else []
+        )
+        if not available:
+            return None
+        return json.dumps(
+            {
+                "question_recorded": False,
+                "readable_now": available,
+                "not_readable": [path for path in paths if path not in available],
+                "next_step": (
+                    "Read these paths with tandem_review_read section=repository and "
+                    "continue the assessment. Ask again only for material that is "
+                    "still missing afterwards."
+                ),
+            },
+            ensure_ascii=False,
+        )
 
     def _require_snapshot(self, db, task_id, question):
         # One reader for both surfaces: what the worker is told here is what the
@@ -205,6 +236,8 @@ class TaskInteraction:
         if context.cancelled:
             raise Cancelled()
         request = QuestionRequest.model_validate(request)
+        if readable := self._readable_now(task_id, request):
+            return readable
         question_id, now = str(uuid4()), time.time()
         with closing(self.tasks.connect()) as db:
             db.execute("BEGIN IMMEDIATE")

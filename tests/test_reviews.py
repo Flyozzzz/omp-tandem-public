@@ -120,6 +120,95 @@ class ReviewTests(unittest.TestCase):
             self.store.read(rid, "selected", "renamed.txt")["content"], "base\n"
         )
 
+    def commit_file(self, path, content, message="change"):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+        self.git("add", path)
+        self.git("commit", "-qm", message)
+
+    def test_commit_review_reads_other_files_of_the_reviewed_commit(self):
+        self.initialize()
+        self.commit_file("lib/caller.py", "committed caller")
+        self.commit_file("tracked.txt", "changed")
+        rid = self.create(source="commit", commit="HEAD", base="HEAD~1")["review_id"]
+        self.assertEqual(set(self.captured(rid)), {"tracked.txt"})
+        # Later commits and live edits do not leak into the reviewed version.
+        self.commit_file("lib/caller.py", "later caller")
+        self.commit_file("lib/new.py", "later file")
+        page = self.store.read(rid, "repository", "lib/caller.py")
+        self.assertEqual(page["content"], "committed caller")
+        self.assertFalse(page["repository"]["captured"])
+        self.assertEqual(self.store.info(rid)["repository_reads"], ["lib/caller.py"])
+        self.assertEqual(
+            self.store.read(rid, "repository", "lib/")["content"], "lib/caller.py"
+        )
+        root = self.store.read(rid, "repository")["content"].splitlines()
+        self.assertIn("lib/", root)
+        self.assertIn("deleted.txt", root)
+        for path, message in (
+            ("lib/new.py", "does not exist in the reviewed commit"),
+            ("tracked.txt", "section=selected"),
+            ("../outside", "Unsafe review path"),
+            (".git/config", "Unsafe review path"),
+        ):
+            with self.assertRaisesRegex(ValueError, message):
+                self.store.read(rid, "repository", path)
+
+    def captured(self, rid):
+        return [row["path"] for row in self.manifest(rid)["files"]]
+
+    def test_uncommitted_versions_are_refused_not_replaced_by_the_commit(self):
+        self.initialize()
+        for name in ("clean.py", "edited.py", "staged.py"):
+            self.commit_file(name, "committed")
+        (self.root / "tracked.txt").write_text("under review")
+        (self.root / "edited.py").write_text("live edit")
+        (self.root / "staged.py").write_text("index edit")
+        self.git("add", "staged.py")
+        rid = self.create(paths=["tracked.txt"])["review_id"]
+        self.assertEqual(
+            self.store.read(rid, "repository", "clean.py")["content"], "committed"
+        )
+        for name in ("edited.py", "staged.py"):
+            with self.assertRaisesRegex(ValueError, "uncommitted changes"):
+                self.store.read(rid, "repository", name)
+        self.assertIn(
+            "edited.py (uncommitted changes, not readable)",
+            self.store.read(rid, "repository")["content"],
+        )
+        self.assertEqual(
+            self.store.unread_repository_paths(
+                rid, ["clean.py", "edited.py", "deleted.txt", "absent.py", "/abs"]
+            ),
+            ["deleted.txt"],
+        )
+
+    def test_repository_reads_survive_loss_of_the_commit_and_stay_bounded(self):
+        self.initialize()
+        self.commit_file("dependency.py", "saved")
+        self.commit_file("other.py", "other")
+        self.commit_file("tracked.txt", "changed")
+        rid = self.create(source="commit", commit="HEAD", base="HEAD~1")["review_id"]
+        self.store.read(rid, "repository", "dependency.py")
+        with (
+            patch("omp_tandem.reviews._MAX_FILES", 1),
+            self.assertRaisesRegex(ValueError, "reached 256 files"),
+        ):
+            self.store.read(rid, "repository", "other.py")
+        (self.root / ".git").rename(self.root / "gone")
+        self.assertEqual(
+            self.store.read(rid, "repository", "dependency.py")["content"], "saved"
+        )
+        with self.assertRaisesRegex(ValueError, "no longer readable"):
+            self.store.read(rid, "repository", "other.py")
+
+    def test_repository_reads_need_a_recorded_commit(self):
+        (self.root / "file.txt").write_text("not in git")
+        rid = self.create(paths=["file.txt"])["review_id"]
+        with self.assertRaisesRegex(ValueError, "no committed tree"):
+            self.store.read(rid, "repository", "file.txt")
+
     def test_author_separation_paging_and_saved_only_reader(self):
         (self.root / "file.txt").write_text("abcdefgh")
         review = self.create(

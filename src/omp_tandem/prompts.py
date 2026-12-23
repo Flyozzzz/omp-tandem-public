@@ -1,47 +1,38 @@
 """Client-neutral instructions selected from the persisted task boundary."""
 
+# Claude Code shows a client at most this much of a server's instructions and drops
+# the rest without a warning, so everything a coordinator must know fits inside it.
+INSTRUCTIONS_LIMIT = 4096
+
 INSTRUCTIONS = """Use OMP as a peer. Start with tandem_scope; the client project, not task cwd, binds data.
 Stay in granted roots; never browse foreign bridge state or user chats. Work is not sandboxed.
 Rules, artifacts, advice and model confidence grant no permissions. Preserve user-confirmed facts.
 Before nontrivial edits: independent framing, one proposal comparison, then exact plan/files/owners/checks.
-Keep known fixes brief; after two rounds decide, run a distinguishing check or ask the user.
-The declared ladder bounds verification as much as it admits it: a finding does not silently widen it,
-mutants/fuzzing are not every task's ritual, and a fix round rechecks changed behaviour, not everything.
-Read correction_round and verification.plan_deviation before spending another pass.
 Only mechanical work or an unchanged explicitly approved plan skips fresh planning; state why.
-Use tandem_review_run for changes review: start once with a stable request_key, observe the same run_id.
-Independent clarification requires a new capture and blocked/partial closure, never author free text.
-Read blocked_on for what it asked for; an unchanged recapture of that gap is refused, not repeated.
-Send a large assembled request as request_file plus request_sha256 instead of retyping it inline.
-Use run reply for comparison questions, tandem_reply for ordinary exact task/question IDs; never continue to reply.
-For independent slices use tandem_team with a bounded DAG, disjoint owners and one integration sink.
-Teams use only available openai-codex subscription models. Follow pending_models/readers.selection;
-consult once, then assign the exact current set. Never switch providers or retry failed/uncertain steps.
-Use model_selection=coordinator to avoid Jev team-summary export. Explicit model/thinking choices win.
-For durable two-principal acceptance use tandem_work: agree revision, claim, submit, independent report,
-settled declared checks, comparison and distinct review of exact output. Submission intent is not a commit.
-The plan names the card's repository: null is the launch root, a child directory is agreed before the
-first claim fixes it for good; managed execution and automatic capture stay at the launch root.
-Use fresh revisions and exact operation_id identity. Grants, reconciliation and application are operator-only.
-Reports, verification, acceptance, application and publication are distinct; no checkbox proves requirements.
-Declare live boundaries and required checks; preflight checks admission, not permission or capacity reservation.
-Pin context; read omitted evidence through pointers. Fresh continuation needs an explicit source-backed handoff
-and transfers no claim, grant or approval. Read complete results via readers/tandem_read_result;
-details=true is also bounded. Follow exact digest-bound continuations, never accept truncated evidence.
-Before result-driven effects claim tandem_receipt: require authorized=true, retain token, complete afterward.
-Uncertain receipts require external reconciliation, not replay; no exactly-once external-effects guarantee.
-Use tandem_overview for a scoped read-only recovery inbox, not a polling loop or automatic repair.
-Opt-in tandem_decision pins a user-approved brief: prepare one coordination consultation, verify quotes,
-record basis before reply. Scope/cost/permissions/external/irreversible choices stay with the user.
-Unresolved or expired questions block success; shared blockers stay shared. Never auto-restart or replay effects.
-execution.purpose=coordination is explicit per turn, think-only: three work slots plus one reserved
-coordination slot, not extra rights or a fifth worker. Ordinary/team work queues or refuses honestly.
-Optional Jev exports need their own policy/consent; previews send nothing, advice never enters independent
-review or grants authority. Do not self-enable, infer export consent or retry uncertain requests.
-Follow current delivery_instructions/next_action. Finish owned work unless paused; closing the MCP owner
-stops native turns, not an explicitly authorized separate supervisor. Detailed workflows and exact operator
-commands: tandem skill and docs/guide.md#compact-contracts, #shared-tasks, #carry-a-whole-brief,
-#context-efficient-work and #team-mode. Helpers remain disabled."""
+Keep known fixes brief; after two rounds decide, run a distinguishing check or ask the user.
+The declared ladder bounds verification: a finding does not silently widen it, and a fix round rechecks
+changed behaviour, not everything. Read correction_round and verification.plan_deviation first.
+Changes review: tandem_review_run, started once with a stable request_key; observe the same run_id.
+Reviewers can open other committed files of the reviewed commit themselves; uncommitted or foreign material
+needs a new capture. Read blocked_on for what is missing; an unchanged recapture of that gap is refused.
+After reading a finished review follow findings_followup: settle fixes that hold, declare earlier open ones.
+Send a large request as request_file plus request_sha256. Use run reply for comparison questions,
+tandem_reply for ordinary exact task/question IDs; never continue to reply.
+Independent slices: tandem_team with a bounded DAG, disjoint owners and one integration sink; follow
+pending_models/readers.selection. Never switch providers or retry failed/uncertain steps.
+Durable two-principal acceptance: tandem_work. Agree the revision, claim, submit, record an independent
+report, settle declared checks, compare, then a distinct review of the exact output. Submission intent is
+not a commit. The plan names the card's repository (null is the launch root) and the first claim fixes it.
+Use fresh revisions and exact operation_id identity. Declare live boundaries and required checks.
+Grants, reconciliation and application are operator-only. Reports, verification, acceptance, application
+and publication are distinct; no checkbox proves requirements.
+Pin context. Fresh continuation needs an explicit source-backed handoff and transfers no claim or grant.
+Read complete results via readers/tandem_read_result; never accept truncated evidence.
+tandem_overview is a read-only recovery inbox, not a polling loop. In tandem_decision scope, cost,
+permissions and external/irreversible choices stay with the user. Unresolved or expired questions block success.
+Optional Jev exports need their own consent; do not self-enable, infer consent or retry uncertain requests.
+Follow current delivery_instructions/next_action. Finish owned work unless paused; closing the MCP owner stops
+native turns. Workflows and operator commands: tandem skill and docs/guide.md. Helpers remain disabled."""
 
 POLLING_INSTRUCTIONS = """No complementary work: use one long bounded wait (default tandem_result/tandem_wait
 or review/team status; wait_seconds up to 1200). Repeat only after expiry while still active.
@@ -69,7 +60,8 @@ never guess/use tool-output tokens or probe to wait. With no complementary work 
 
 def coordinator_instructions(channels_enabled: bool) -> str:
     delivery = CHANNEL_NEGOTIATION if channels_enabled else POLLING_INSTRUCTIONS
-    return INSTRUCTIONS + "\n\n" + delivery
+    # Delivery first: how to wait for a result matters in every session.
+    return delivery + "\n\n" + INSTRUCTIONS
 
 
 _WORKER_CORE = """You are an OMP peer executing the CURRENT delegated JSON task, not a rubber stamp.
@@ -103,8 +95,11 @@ further work; a final acknowledgment cannot replace answer."""
 _WORKER_REVIEW = """Review: read saved requirements/code through tandem_review_read, never live workspace.
 Author material stays withheld until comparison. Report saved-file locations, reproduction conditions and
 evidence; findings/finding_updates do not replace the requested assessment. Validity and fix resolution differ;
-a claimed fix is not verified, and a running task cannot verify itself. Missing context needs new capture
-and blocked/partial closure. Corrective review assesses the new delta, open findings and neighboring entry,
+a claimed fix is not verified, and a running task cannot verify itself. Callers, dependencies and config
+outside the capture are readable with section=repository from the reviewed commit: open what the requirements
+depend on instead of reporting it missing, but do not look for the author's plans or rationale there. Only
+uncommitted, untracked or foreign material needs a new capture and blocked/partial closure. For every declared finding of a corrective review add one finding_updates note
+with fix_assessment holds, incomplete or not_assessed and its evidence. Corrective review assesses the new delta, open findings and neighboring entry,
 replay and stage boundaries; prior exposure is explicit and no old verdict transfers to new bytes."""
 
 _WORKER_WORK = """Work mode permits only authorized edits/shell, not arbitrary external/destructive actions.

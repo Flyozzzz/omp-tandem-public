@@ -178,6 +178,7 @@ def build_server(configuration: Bridge | RuntimeOptions):
                 "base",
                 "staged",
                 "checks",
+                "repository",
                 "author",
             ] = "manifest",
             path: str | None = None,
@@ -186,6 +187,8 @@ def build_server(configuration: Bridge | RuntimeOptions):
         ) -> dict:
             """Read the immutable snapshot pinned to this review attempt, never live files.
 
+            section=repository reads any other committed file of the reviewed commit, or
+            lists a directory; use it before reporting missing context.
             The author section opens only after the attempt's independent report was
             recorded and comparison was opened through tandem_work; the stage is taken
             from the stored attempt, not from a request argument.
@@ -1061,6 +1064,7 @@ def build_server(configuration: Bridge | RuntimeOptions):
             "base",
             "staged",
             "checks",
+            "repository",
             "author",
         ] = "manifest",
         path: str | None = None,
@@ -1075,6 +1079,8 @@ def build_server(configuration: Bridge | RuntimeOptions):
         Capture includes requirements, supplied checks and boundaries without executing tests. Bind review_id
         to a think task for snapshot-only review. Author rationale is withheld unless explicitly
         revealed in a comparison turn. Read pages by next_offset, not the live working directory.
+        section=repository reads other committed files of the reviewed commit; repository_reads
+        lists the ones reviewers opened beyond the capture.
         assess reports applicability at observation time, not whole-system correctness.
         prepare classifies the same request without saving anything: it reports every
         repairable selection conflict at once and proposes the corrected paths, which
@@ -1282,7 +1288,16 @@ def build_server(configuration: Bridge | RuntimeOptions):
     @mcp.tool()
     async def tandem_findings(
         ctx: Context,
-        action: Literal["create", "update", "get", "list", "pin", "project"],
+        action: Literal[
+            "create",
+            "update",
+            "get",
+            "list",
+            "pin",
+            "project",
+            "settle",
+            "carryover",
+        ],
         conversation_id: str | None = None,
         review_id: str | None = None,
         finding_id: str | None = None,
@@ -1306,9 +1321,20 @@ def build_server(configuration: Bridge | RuntimeOptions):
         project reads what became of every pinned member of set_id, optionally against a target
         review. It records dispositions and decides nothing: a claimed fix is still unverified,
         and an accounted-for member is not a fix that holds.
+        settle closes, in one call, the findings that the completed successful corrective
+        review task_id assessed as holds; read its answer first. carryover lists earlier
+        unresolved findings in the files of review_id, grouped as ready corrective references.
         """
         bridge = await runtime.get(ctx)
         store = bridge.findings
+        if action == "settle":
+            require_fields(action, {"task_id": task_id})
+            return await asyncio.to_thread(store.settle, task_id)
+        if action == "carryover":
+            require_fields(action, {"review_id": review_id})
+            return await asyncio.to_thread(
+                store.carryover, review_id, limit=limit, offset=offset
+            )
         if action == "pin":
             require_fields(action, {"review_id": review_id})
             return await asyncio.to_thread(store.pin, review_id, finding_ids)

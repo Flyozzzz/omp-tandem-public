@@ -132,11 +132,11 @@ class TaskMessages:
             review = {
                 **self.reviews.info(task["review_id"]),
                 "stage": task["review_stage"],
-                "material_access": "Read saved material only through tandem_review_read. The live working directory is not this snapshot.",
+                "material_access": "Read saved material only through tandem_review_read. Other committed files of the reviewed commit are available through section=repository. The live working directory is not this snapshot.",
                 "author_access": (
                     "Compare the revealed author proposal against the recorded independent assessment. Explain revisions."
                     if task["review_stage"] == "comparison"
-                    else "Author proposal and rationale are withheld. Read requirements, criteria and saved code; formulate the problem independently first. Clarification cannot add free text to this stage: tandem_ask returns clarification_requires_new_snapshot, and the stage must end blocked/partial. Put exact missing paths in context as JSON requested_paths; a new capture/attempt is required."
+                    else "Author proposal and rationale are withheld. Read requirements, criteria and saved code; formulate the problem independently first. Read missing committed files with section=repository first. Clarification cannot add free text to this stage: for material that is not readable there, put exact paths in context as JSON requested_paths; tandem_ask returns clarification_requires_new_snapshot, the stage must end blocked/partial, and a new capture/attempt is required."
                 ),
                 "exposure_limit": "Code, earlier conversation or supplied context may already expose a solution; do not claim a blind review after prior exposure.",
                 # A capture is what one caller chose to send, not the whole record

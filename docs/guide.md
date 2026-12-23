@@ -1102,7 +1102,9 @@ After reading that completed independent answer:
 
 Snapshot-bound tasks require `think` mode. Their `tandem_review_read` host tool reads saved material, not the live working directory; `analyze`/`work` cannot be attached as if their live reads were frozen. Use a separate work conversation for edits. A comparison turn requires a completed independent assessment of the same snapshot in the same conversation. A new `review_id` starts a new independent assessment, while existing conversation exposure must still be acknowledged.
 
-Coordinator reads use `tandem_review(action="read", review_id=..., section=...)`. Sections are `manifest`, `requirements`, `criteria`, `diff`, `selected`, `base`, `staged`, `checks`, and explicitly revealed `author`. File sections require `path`; page with `offset`, `limit` and `next_offset`. Binary bytes use base64 pages. Author proposal/rationale are stored separately and excluded from first-stage manifests and metadata; the worker cannot read them before comparison.
+Coordinator reads use `tandem_review(action="read", review_id=..., section=...)`. Sections are `manifest`, `requirements`, `criteria`, `diff`, `selected`, `base`, `staged`, `checks`, `repository`, and explicitly revealed `author`. File sections require `path`; page with `offset`, `limit` and `next_offset`. Binary bytes use base64 pages. Author proposal/rationale are stored separately and excluded from first-stage manifests and metadata; the worker cannot read them before comparison.
+
+`section="repository"` opens any other committed file of the reviewed commit, or lists a directory (no `path` lists the root). A reviewer uses it for callers, dependencies and configuration that the capture left out, so a missing neighbour no longer ends the review as partial. Commit reviews read the reviewed commit; worktree and staged reviews read `HEAD` as it was at capture, and refuse every path that had uncommitted changes outside the capture. Live, untracked and submodule files are never read. Each opened file is saved with the review, up to 256 files and 16 MiB, listed in `repository_reads`, and may be the location of a finding. If `tandem_ask` names such a file, it answers `readable_now` instead of closing the stage. The reviewer is told not to look for the author's plans there, but a plan committed to the repository is readable.
 
 `tandem_review(action="assess", review_id=...)` and terminal result `review.applicability` report `current_selected_state`, `stale`, `previous_version`, or `unknown`, with an observation time. The old answer remains tied to its saved snapshot; changes do not rewrite it or automatically prove it wrong. Unrelated files are outside the selected scope.
 
@@ -1171,6 +1173,13 @@ Validity (`hypothesis`, `confirmed`, `rejected`) and resolution (`open`, `claime
 `verify_fixed` additionally requires `verification_task_id`: a completed task with a successful structured outcome in the same conversation, bound to the specified snapshot. A running worker cannot verify itself. Read its evidence first, then record the verification. A confirmed defect remains confirmed after its fix; historical verification never automatically applies to newer code.
 
 Worker reports may include optional `findings` and `finding_updates`. Their ingestion is atomic and idempotent; concurrent stale revisions are rejected rather than overwriting history.
+
+### Closing findings after a corrective review
+
+In a corrective review the reviewer adds one `note` per declared finding with `fix_assessment`: `holds`, `incomplete` or `not_assessed`. The verdict is recorded; it does not change the finding. A finished run then reports `findings_followup` with the counts, how many declared findings got no verdict, and the exact next requests:
+
+- `tandem_findings(action="settle", task_id=...)` closes every finding that review assessed as `holds`, in one transaction. It records the same `claim_fixed` and `verify_fixed` steps as separate updates, with the reviewer's evidence, under the same rules: the review task must be completed with a successful outcome and the finding must be `confirmed`. Findings with another verdict, or changed since, are returned in `skipped` with the reason. Read the review before settling; the call is your decision.
+- `tandem_findings(action="carryover", review_id=...)` lists earlier unresolved findings in the files that review captured. Each group contains a `corrective` object for a new review request. `file_changed_since` means only that the file's bytes differ from the earlier snapshot, not that the defect is fixed.
 
 ### Correction sets
 

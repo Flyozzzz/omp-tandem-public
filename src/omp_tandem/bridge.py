@@ -107,7 +107,12 @@ class Bridge:
         }
         messages = TaskMessages(self.scope, self.projects, self.reviews)
         self.interaction = TaskInteraction(
-            self.tasks, self.artifacts, self.projects, self.findings, self.work_items
+            self.tasks,
+            self.artifacts,
+            self.projects,
+            self.findings,
+            self.work_items,
+            self.reviews,
         )
         self.model_routing = ModelRouter(self.tasks, routing_policy, jev_config)
         self.focus = FocusEngine(
@@ -159,6 +164,7 @@ class Bridge:
             self.reply,
             self.cancel,
             self.channel.owner,
+            self.findings,
         )
         self.team_selection = TeamSelection(self.scope, executable, model, jev_config)
         self.team_runs = TeamRuns(

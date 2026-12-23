@@ -260,6 +260,7 @@ class ResultPresentation:
             "blocked_on",
             "findings_counts",
             "findings_count",
+            "findings_followup",
             "prior_equivalent_run",
         }
         candidates = sorted(

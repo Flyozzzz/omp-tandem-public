@@ -95,9 +95,9 @@ Python 依赖会自动在私有缓存中准备。OMP 安装和提供商认证仍
 
 参见[精简视图、运行身份与恢复](docs/guide.zh-CN.md#compact-contracts)、[操作者解除阻塞](docs/guide.zh-CN.md#operator-unblock)。提示与通知不授予权限；解除阻塞不会恢复或授权工作。验收、应用和发布是各自独立的决定。
 
-最新已发布版本为 **[3.22.0](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.22.0)**。超时的工作不再丢失。
+最新已发布版本为 **[3.23.0](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.23.0)**。审查不再因缺少相邻文件而中止。
 
-**3.22.0 新增：**工作者知道自己的时限，并在截止前收到一次提醒，以便如实提交报告。被中断的轮次会保留最后可见的文本。`work` 模式的默认时限由 30 分钟改为 60 分钟；显式指定的时限不变。未知的进度事件不再导致任务失败，服务器也不再为每轮保留 200,000 个流式事件。固定的 OMP 版本仍为 19.4.0。
+**3.23.0 新增：**独立审查者可自行打开被审查提交中的其他已提交文件，因此审查不再因快照缺少调用方或配置而以部分完成结束。纠正审查后，一次调用即可关闭修复有效的发现，同一文件中更早的未解决发现也会以可直接声明的形式列出。服务器说明现在不超过 Claude Code 保留的 4,096 个字符；此前关于等待结果的部分会被截断。固定的 OMP 版本仍为 19.4.0。
 
 **此前，3.21.1：**OMP 可以在提供方一侧压缩长对话，并以动作为 `remote` 的 `auto_compaction_start` 事件报告。固定版本的 OMP RPC SDK 只接受 `context-full`、`handoff`、`shake` 和 `snapcompact`，遇到新值会抛出 `RpcError`，工作进程在压缩写入后立即退出，工作丢失，持有的 `tandem_work` 步骤进入 `recovery_required`。SDK 固定版本升级到 OMP 18.18.3，其协议接受 `remote`；回归测试现在会拒绝任何不支持它的固定版本。已因此失败的任务按常规操作者流程恢复（`pause`、`reconcile --resolution retry --confirm-stopped`、`resume`）。
 

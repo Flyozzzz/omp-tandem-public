@@ -33,6 +33,7 @@ _MAX_FILE = 4 * 1024 * 1024
 _MAX_TOTAL = 16 * 1024 * 1024
 _MAX_FILES = 256
 _GIT_OUTPUT = 8 * 1024 * 1024
+_MAX_DIVERGED = 2000
 
 _PUBLICATION_LOCKS = threading.local()
 
@@ -778,6 +779,43 @@ class ReviewStore:
         self._contained(selected, directory)
         return selected
 
+    def _repository_tree(
+        self, request: ReviewRequest, identity: dict, index: dict, captured: list[str]
+    ) -> dict | None:
+        """Name the committed tree a reviewer may read beyond the captured files.
+
+        A commit names immutable bytes, so reading more of it later cannot mix in
+        live state. Worktree and staged reviews describe bytes that may differ from
+        HEAD; those paths are recorded here and refused instead of answered with a
+        version that is not the reviewed one.
+        """
+        if identity["kind"] != "git":
+            return None
+        if request.source == "commit":
+            return {"commit": identity["commit"], "diverged_paths": []}
+        if identity["head"] is None:
+            return None
+        directory = identity.get("review_directory", "")
+        head = self._tree({**identity, "base_commit": identity["head"]})
+        diverged = {
+            path
+            for path in index.keys() | head.keys()
+            if [(mode, oid) for mode, oid, _ in index.get(path, [])]
+            != ([head[path][:2]] if path in head else [])
+        }
+        if request.source == "worktree":
+            diverged.update(
+                _join(directory, path.decode("utf-8", "replace"))
+                for path in self._git(
+                    "ls-files", "--modified", "--deleted", "-z", directory=directory
+                ).split(b"\0")
+                if path
+            )
+        diverged -= set(captured)
+        if len(diverged) > _MAX_DIVERGED:
+            return None
+        return {"commit": identity["head"], "diverged_paths": sorted(diverged)}
+
     def _blob(
         self, entry, directory: str = "", *, maximum: int = _MAX_FILE
     ) -> tuple[bytes | None, str | None]:
@@ -997,6 +1035,7 @@ class ReviewStore:
                     "base_commit"
                 ],
             }
+        repository = self._repository_tree(request, identity, current_index, paths)
         fingerprint = _sha(
             _json({"files": files, "git": identity, "source": request.source}).encode()
         )
@@ -1031,6 +1070,7 @@ class ReviewStore:
             "git": identity,
             "files": files,
             "context_paths": sorted(context_paths),
+            "repository": repository,
             "change_count": sum(row["role"] == "change" for row in files),
             "context_count": sum(row["role"] == "context" for row in files),
             "code_fingerprint": fingerprint,
@@ -1698,7 +1738,9 @@ class ReviewStore:
                 "base",
                 "staged",
                 "checks",
+                "repository",
             ],
+            "repository_reads": self.repository_reads(manifest["review_id"]),
         }
 
     def correction_round(self, review_id: str) -> int:
@@ -1738,6 +1780,7 @@ class ReviewStore:
     ) -> dict:
         manifest = self._manifest(review_id)
         review_id = manifest["review_id"]
+        repository = None
         if (
             type(offset) is not int
             or offset < 0
@@ -1764,9 +1807,15 @@ class ReviewStore:
                     "content": None,
                     "next_offset": None,
                 }
+        elif section == "repository":
+            data, repository = self._read_repository(manifest, path)
         elif path is not None:
-            raise ValueError("Only selected/base/staged sections accept a path")
-        if section == "manifest":
+            raise ValueError(
+                "Only selected/base/staged/repository sections accept a path"
+            )
+        if section == "repository":
+            pass
+        elif section == "manifest":
             data = _json(manifest).encode()
         elif section == "author":
             with closing(self._connect()) as db:
@@ -1818,7 +1867,172 @@ class ReviewStore:
             "offset": offset,
             "content": content,
             "next_offset": end if end < len(text) else None,
+            **({"repository": repository} if repository else {}),
         }
+
+    @staticmethod
+    def _readable_tree(manifest: dict) -> dict | None:
+        # Commit reviews captured before this section existed already name their tree.
+        return manifest.get("repository") or (
+            {"commit": manifest["git"]["commit"], "diverged_paths": []}
+            if manifest.get("source") == "commit"
+            else None
+        )
+
+    def unread_repository_paths(self, review_id: str, paths: list[str]) -> list[str]:
+        """Which of these files the reviewer can open now and has not opened yet."""
+        manifest = self._manifest(review_id)
+        tree = self._readable_tree(manifest)
+        if tree is None:
+            return []
+        directory = manifest["git"].get("review_directory", "")
+        prefix = manifest["git"]["prefix"]
+        closed = {row["path"] for row in manifest["files"]}
+        closed.update(tree["diverged_paths"], self.repository_reads(review_id))
+        targets = {}
+        for path in paths:
+            try:
+                relative = _inside(directory, _path(path))
+            except ValueError:
+                continue
+            if relative and path not in closed:
+                targets[prefix + relative] = path
+        if not targets:
+            return []
+        try:
+            with self._bind(directory):
+                rows = self._git(
+                    "ls-tree",
+                    "--full-tree",
+                    "-z",
+                    tree["commit"],
+                    "--",
+                    *targets,
+                    allow_failure=True,
+                    directory=directory,
+                )
+        except (ValueError, OSError):
+            return []
+        found = set()
+        for row in filter(None, (rows or b"").split(b"\0")):
+            meta, name = row.split(b"\t", 1)
+            if meta.split()[1] == b"blob":
+                found.add(name.decode("utf-8", "replace"))
+        return [path for name, path in targets.items() if name in found]
+
+    def _read_repository(self, manifest: dict, path: str | None) -> tuple[bytes, dict]:
+        """One committed file or directory listing outside the captured selection.
+
+        The bytes come from the commit this review recorded, never from live files.
+        A file is saved beside the capture on first read, so the coordinator can see
+        what the assessment relied on and Git cleanup cannot withdraw it.
+        """
+        tree = self._readable_tree(manifest)
+        if tree is None:
+            raise ValueError(
+                "This review recorded no committed tree to read; request the exact "
+                "paths for a new capture"
+            )
+        path = _path(path.rstrip("/")) if path else ""
+        if path in {row["path"] for row in manifest["files"]}:
+            raise ValueError(
+                "This path is captured; read it with section=selected or section=base"
+            )
+        if path in tree["diverged_paths"]:
+            raise ValueError(
+                "This path had uncommitted changes that were not captured, so the "
+                "committed version is not the reviewed one; request it for a new capture"
+            )
+        review_id = manifest["review_id"]
+        about = {"commit": tree["commit"], "captured": False}
+        with closing(self._connect()) as db:
+            row = db.execute(
+                "SELECT content FROM review_contents "
+                "WHERE review_id=? AND section='repository' AND path=?",
+                (review_id, path),
+            ).fetchone()
+        if row is not None:
+            return row["content"], {**about, "kind": "file"}
+        directory = manifest["git"].get("review_directory", "")
+        prefix = manifest["git"]["prefix"]
+        if path and path != directory and _inside(directory, path) is None:
+            raise ValueError(
+                f"Repository reads stay under the review directory {directory!r}"
+            )
+        relative = "" if path == directory else _inside(directory, path) or ""
+        with self._bind(directory):
+
+            def listing(target):
+                rows = self._git(
+                    "ls-tree",
+                    "--full-tree",
+                    "-z",
+                    tree["commit"],
+                    *(("--", target) if target else ()),
+                    allow_failure=True,
+                    directory=directory,
+                )
+                if rows is None:
+                    raise ValueError(
+                        "The reviewed commit is no longer readable; a new capture is required"
+                    )
+                entries = []
+                for row in filter(None, rows.split(b"\0")):
+                    meta, name = row.split(b"\t", 1)
+                    mode, kind, oid = meta.decode("ascii").split()
+                    entries.append((name.decode("utf-8", "replace"), mode, oid, kind))
+                return entries
+
+            entry = None
+            if relative:
+                entry = next(iter(listing(prefix + relative)), None)
+                if entry is None:
+                    raise ValueError(
+                        f"{path} does not exist in the reviewed commit {tree['commit']}; "
+                        "it may be untracked, generated or in another repository"
+                    )
+            if entry is None or entry[3] == "tree":
+                diverged = set(tree["diverged_paths"])
+                names = []
+                for name, _, _, kind in listing(
+                    f"{prefix}{relative}/" if relative else prefix
+                ):
+                    child = _join(directory, name[len(prefix) :])
+                    names.append(
+                        child
+                        + ("/" if kind == "tree" else "")
+                        + (" (uncommitted changes, not readable)" * (child in diverged))
+                    )
+                return "\n".join(names).encode(), {**about, "kind": "directory"}
+            data, _ = self._blob(entry[1:], directory)
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            count, used = db.execute(
+                "SELECT COUNT(*), COALESCE(SUM(LENGTH(content)),0) FROM review_contents "
+                "WHERE review_id=? AND section='repository'",
+                (review_id,),
+            ).fetchone()
+            if count >= _MAX_FILES or used + len(data) > _MAX_TOTAL:
+                raise ValueError(
+                    "Repository reads for this review reached 256 files or 16 MiB"
+                )
+            db.execute(
+                "INSERT OR IGNORE INTO review_contents VALUES (?, 'repository', ?, ?)",
+                (review_id, path, data),
+            )
+        return data, {**about, "kind": "file"}
+
+    def repository_reads(self, review_id: str) -> list[str]:
+        """Committed files the reviewers opened beyond the captured selection."""
+        with closing(self._connect()) as db:
+            return [
+                row["path"]
+                for row in db.execute(
+                    "SELECT path FROM review_contents "
+                    "WHERE review_id=? AND section='repository' ORDER BY path",
+                    (review_id,),
+                )
+            ]
 
     def assess(self, review_id: str) -> dict:
         manifest = self._manifest(review_id)
