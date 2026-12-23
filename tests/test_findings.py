@@ -40,6 +40,7 @@ class FindingTests(unittest.TestCase):
         with closing(self.connect()) as db:
             db.executescript("""
                 CREATE TABLE reviews (review_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, created REAL NOT NULL, manifest TEXT NOT NULL);
+                CREATE TABLE review_contents (review_id TEXT NOT NULL, section TEXT NOT NULL, path TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY(review_id, section, path));
                 CREATE TABLE tasks (task_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, review_id TEXT, status TEXT NOT NULL, report_json TEXT);
             """)
             manifest = json.dumps(

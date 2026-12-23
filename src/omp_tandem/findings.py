@@ -660,7 +660,16 @@ class FindingStore:
                 "SELECT manifest FROM reviews WHERE review_id=?", (review_id,)
             ).fetchone()["manifest"]
         )
-        if finding.location.path not in {item["path"] for item in manifest["files"]}:
+        # A defect can sit in a committed file the reviewer opened beyond the capture.
+        if (
+            finding.location.path not in {item["path"] for item in manifest["files"]}
+            and db.execute(
+                "SELECT 1 FROM review_contents WHERE review_id=? "
+                "AND section='repository' AND path=?",
+                (review_id, finding.location.path),
+            ).fetchone()
+            is None
+        ):
             raise ValueError("Finding location is outside the captured review material")
         if task_id is not None:
             self._task(db, task_id, conversation_id, review_id)

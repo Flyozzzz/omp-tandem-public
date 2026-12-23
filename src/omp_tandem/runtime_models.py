@@ -70,6 +70,7 @@ class ReviewReadRequest(BaseModel):
         "base",
         "staged",
         "checks",
+        "repository",
         "author",
     ] = "manifest"
     path: str | None = None

@@ -178,6 +178,7 @@ def build_server(configuration: Bridge | RuntimeOptions):
                 "base",
                 "staged",
                 "checks",
+                "repository",
                 "author",
             ] = "manifest",
             path: str | None = None,
@@ -186,6 +187,8 @@ def build_server(configuration: Bridge | RuntimeOptions):
         ) -> dict:
             """Read the immutable snapshot pinned to this review attempt, never live files.
 
+            section=repository reads any other committed file of the reviewed commit, or
+            lists a directory; use it before reporting missing context.
             The author section opens only after the attempt's independent report was
             recorded and comparison was opened through tandem_work; the stage is taken
             from the stored attempt, not from a request argument.
@@ -1061,6 +1064,7 @@ def build_server(configuration: Bridge | RuntimeOptions):
             "base",
             "staged",
             "checks",
+            "repository",
             "author",
         ] = "manifest",
         path: str | None = None,
@@ -1075,6 +1079,8 @@ def build_server(configuration: Bridge | RuntimeOptions):
         Capture includes requirements, supplied checks and boundaries without executing tests. Bind review_id
         to a think task for snapshot-only review. Author rationale is withheld unless explicitly
         revealed in a comparison turn. Read pages by next_offset, not the live working directory.
+        section=repository reads other committed files of the reviewed commit; repository_reads
+        lists the ones reviewers opened beyond the capture.
         assess reports applicability at observation time, not whole-system correctness.
         prepare classifies the same request without saving anything: it reports every
         repairable selection conflict at once and proposes the corrected paths, which

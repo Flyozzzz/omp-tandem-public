@@ -107,7 +107,12 @@ class Bridge:
         }
         messages = TaskMessages(self.scope, self.projects, self.reviews)
         self.interaction = TaskInteraction(
-            self.tasks, self.artifacts, self.projects, self.findings, self.work_items
+            self.tasks,
+            self.artifacts,
+            self.projects,
+            self.findings,
+            self.work_items,
+            self.reviews,
         )
         self.model_routing = ModelRouter(self.tasks, routing_policy, jev_config)
         self.focus = FocusEngine(

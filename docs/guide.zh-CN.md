@@ -1269,7 +1269,9 @@ Staged 模式的 `selected`、文件模式、变更类型及 diff 均来自索�
 }
 ```
 
-可读 section 为 `manifest`、`requirements`、`criteria`、`diff`、`selected`、`base`、`staged`、`checks`、`author`。只有文件 section（`selected`／`base`／`staged`）接收 `path`。遵循 `next_offset`，直到为 `null`；偏移按返回文本字符计数，二进制内容按 `encoding=base64` 解释。`author` 必须显式 `reveal_author=true`；独立阶段不要提前读取后传给协作者。
+可读 section 为 `manifest`、`requirements`、`criteria`、`diff`、`selected`、`base`、`staged`、`checks`、`repository`、`author`。文件 section（`selected`／`base`／`staged`）以及 `repository` 接收 `path`。遵循 `next_offset`，直到为 `null`；偏移按返回文本字符计数，二进制内容按 `encoding=base64` 解释。`author` 必须显式 `reveal_author=true`；独立阶段不要提前读取后传给协作者。
+
+`section="repository"` 可打开被审查提交中的任何其他已提交文件，或列出目录（不带 `path` 时为根目录）。审查者可自行读取快照未包含的调用方、依赖和配置，因此缺少相邻文件不再使审查以 `partial` 结束。提交审查读取该提交；工作区和暂存区审查读取捕获时的 `HEAD`，并拒绝快照之外有未提交更改的路径。绝不读取实时文件、未跟踪文件或子模块。打开的文件随审查保存（最多 256 个文件、16 MiB），列在 `repository_reads` 中，并可作为发现的位置。如果 `tandem_ask` 请求此类文件，它会返回 `readable_now`，而不会关闭该阶段。审查者被要求不要在其中寻找作者的方案，但已提交到仓库的方案是可读的。
 
 ### 3. 完成后比较作者方案
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+In the same local history 303 of 412 finished review runs ended `partial`, and 227 of
+those 303 did so after the reviewer asked for files outside the capture.
+
+- An independent reviewer can open other committed files of the reviewed commit with
+  `tandem_review_read section=repository`, or list a directory. Checked against those
+  227 runs: every requested file was readable this way in 119, and some of them in 28
+  more. The other 80 are mostly worktree and staged reviews, which recorded no tree
+  before this version. This measures availability, not the outcome of a new review.
+- The reads stay immutable. Commit reviews use the reviewed commit; worktree and staged
+  reviews use `HEAD` at capture and refuse paths with uncommitted changes. Opened files
+  are saved with the review, listed in `repository_reads`, and can locate a finding.
+- `tandem_ask` answers `readable_now` when a requested file is already readable, instead
+  of closing the stage as blocked.
+- The server instructions fit in 4,096 characters. Claude Code cut them there, and the
+  whole section on waiting for results was in the part it dropped. That section now
+  comes first.
+- The CI job limit is 35 minutes instead of 20. A slow macOS runner needed 19.5 minutes
+  for the tests alone and was cancelled with every test passing.
+
 ## 3.22.0 — 2026-12-23
 
 Read against the local task history of one operator: 2124 tasks, 85 failed, and 37 of

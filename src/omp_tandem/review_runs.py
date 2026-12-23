@@ -835,7 +835,9 @@ class ReviewRuns:
         key = _sha(
             _json(
                 {
-                    "schema": 1,
+                    # 2: reviewers can read the committed tree, so a gap recorded
+                    # under schema 1 may no longer be one.
+                    "schema": 2,
                     "request": payload["request"],
                     "code_fingerprint": snapshot["code_fingerprint"],
                     "execution": payload.get("execution"),
