@@ -640,10 +640,15 @@ class NativeWorker:
                     else ""
                 ),
             )
-            client.install_headless_ui()
-            client.on_tool_execution_start(
-                lambda event: self.tasks.update(
-                    task_id, activity=f"tool: {event.tool_name}"
+            # The headless handler refers back to its client. Unsubscribing it in the
+            # teardown frees the client and its retained events at once instead of
+            # at the next full collection, which an idle server may not reach for hours.
+            listeners.append(client.install_headless_ui())
+            listeners.append(
+                client.on_tool_execution_start(
+                    lambda event: self.tasks.update(
+                        task_id, activity=f"tool: {event.tool_name}"
+                    )
                 )
             )
             self.tasks.update(task_id, status="running", activity="Starting OMP")

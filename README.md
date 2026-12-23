@@ -93,7 +93,7 @@ The agent uses `tandem_review_run`: a saved staged/index snapshot, one independe
 
 See [compact views, runtime identity and recovery](docs/guide.md#compact-contracts) and [operator blocker resolution](docs/guide.md#operator-unblock). Hints and notifications grant no authority; resolving a blocker never resumes or authorizes work. Independent acceptance is separate from operator application and publication.
 
-Latest published release: **[3.23.0](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.23.0)**. Reviews no longer stop at a missing neighbour file.
+Latest published release: **[3.23.1](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.23.1)**. A finished task now releases its memory at once.
 
 **New in 3.23.0:** an independent reviewer can open other committed files of the reviewed commit, so a review no longer ends as partial because the capture left out a caller or a config file. After a corrective review, one call closes the findings whose fixes hold, and earlier open findings in the same files are listed ready to declare. The server instructions now fit the 4,096 characters Claude Code keeps; the part about waiting for results used to be cut off. The OMP pin stays at 19.4.0.
 

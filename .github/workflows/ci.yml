@@ -1,8 +1,12 @@
 name: CI
 
+# One run per change: a branch is checked by its pull request, and a release tag names
+# a commit already checked on main. Start a run by hand for a branch without one.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

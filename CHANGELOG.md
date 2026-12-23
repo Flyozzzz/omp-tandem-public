@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.23.1 — 2026-12-23
+
+- A finished task releases its memory at once. The OMP client kept a reference to itself,
+  so its last 1,000 streamed events, each with the whole partial message, stayed in the
+  server until Python ran a full garbage collection. An idle server can go hours without
+  one: three servers in local use had grown to 2.4–2.7 GB resident, against about 120 MB
+  normally. The buffer nothing reads is now 16 events instead of 1,000.
+- CI checks each change once. A branch with a pull request, and a release tag on a commit
+  already on `main`, no longer start a second identical run.
+
 ## 3.23.0 — 2026-12-23
 
 In the same local history 303 of 412 finished review runs ended `partial`, and 227 of
