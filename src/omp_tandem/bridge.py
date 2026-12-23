@@ -164,6 +164,7 @@ class Bridge:
             self.reply,
             self.cancel,
             self.channel.owner,
+            self.findings,
         )
         self.team_selection = TeamSelection(self.scope, executable, model, jev_config)
         self.team_runs = TeamRuns(

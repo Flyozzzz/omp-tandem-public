@@ -15,6 +15,7 @@ changed behaviour, not everything. Read correction_round and verification.plan_d
 Changes review: tandem_review_run, started once with a stable request_key; observe the same run_id.
 Reviewers can open other committed files of the reviewed commit themselves; uncommitted or foreign material
 needs a new capture. Read blocked_on for what is missing; an unchanged recapture of that gap is refused.
+After reading a finished review follow findings_followup: settle fixes that hold, declare earlier open ones.
 Send a large request as request_file plus request_sha256. Use run reply for comparison questions,
 tandem_reply for ordinary exact task/question IDs; never continue to reply.
 Independent slices: tandem_team with a bounded DAG, disjoint owners and one integration sink; follow
@@ -97,7 +98,8 @@ evidence; findings/finding_updates do not replace the requested assessment. Vali
 a claimed fix is not verified, and a running task cannot verify itself. Callers, dependencies and config
 outside the capture are readable with section=repository from the reviewed commit: open what the requirements
 depend on instead of reporting it missing, but do not look for the author's plans or rationale there. Only
-uncommitted, untracked or foreign material needs a new capture and blocked/partial closure. Corrective review assesses the new delta, open findings and neighboring entry,
+uncommitted, untracked or foreign material needs a new capture and blocked/partial closure. For every declared finding of a corrective review add one finding_updates note
+with fix_assessment holds, incomplete or not_assessed and its evidence. Corrective review assesses the new delta, open findings and neighboring entry,
 replay and stage boundaries; prior exposure is explicit and no old verdict transfers to new bytes."""
 
 _WORKER_WORK = """Work mode permits only authorized edits/shell, not arbitrary external/destructive actions.

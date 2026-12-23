@@ -1174,6 +1174,13 @@ Validity (`hypothesis`, `confirmed`, `rejected`) and resolution (`open`, `claime
 
 Worker reports may include optional `findings` and `finding_updates`. Their ingestion is atomic and idempotent; concurrent stale revisions are rejected rather than overwriting history.
 
+### Closing findings after a corrective review
+
+In a corrective review the reviewer adds one `note` per declared finding with `fix_assessment`: `holds`, `incomplete` or `not_assessed`. The verdict is recorded; it does not change the finding. A finished run then reports `findings_followup` with the counts, how many declared findings got no verdict, and the exact next requests:
+
+- `tandem_findings(action="settle", task_id=...)` closes every finding that review assessed as `holds`, in one transaction. It records the same `claim_fixed` and `verify_fixed` steps as separate updates, with the reviewer's evidence, under the same rules: the review task must be completed with a successful outcome and the finding must be `confirmed`. Findings with another verdict, or changed since, are returned in `skipped` with the reason. Read the review before settling; the call is your decision.
+- `tandem_findings(action="carryover", review_id=...)` lists earlier unresolved findings in the files that review captured. Each group contains a `corrective` object for a new review request. `file_changed_since` means only that the file's bytes differ from the earlier snapshot, not that the defect is fixed.
+
 ### Correction sets
 
 Asking a review "were the previous findings closed?" cannot be answered by listing open findings, because closing one removes it from the list: the set silently shrinks to whatever is still open, and a set that is entirely closed looks identical to one that never existed.

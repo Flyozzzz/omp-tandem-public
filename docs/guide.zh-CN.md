@@ -1348,6 +1348,8 @@ Staged 模式的 `selected`、文件模式、变更类型及 diff 均来自索�
 | `claim_fixed` | 仅限 `confirmed` 且 `open`，附证据后变为 `claimed_fixed`，不是验证通过 |
 | `verify_fixed` | 仅限 `confirmed` 且 `claimed_fixed`，附证据及已完成、结构化结果为 `success` 的验证任务后变为 `verified_fixed` |
 
+**一次调用关闭发现。**在纠正审查中，审查者为每个已声明的发现添加一条带 `fix_assessment`（`holds`、`incomplete` 或 `not_assessed`）的 `note`。该结论只被记录，不改变发现状态。完成的运行会返回 `findings_followup`，包含计数和准确的后续请求。`tandem_findings(action="settle", task_id=...)` 在一个事务中关闭审查者评为 `holds` 的全部发现：按相同规则、使用审查者的证据记录同样的 `claim_fixed` 和 `verify_fixed`；其余项连同原因在 `skipped` 中返回。`tandem_findings(action="carryover", review_id=...)` 列出该审查所含文件中更早的未解决发现，并分组为可直接使用的 `corrective` 对象。`file_changed_since` 仅表示文件字节已变化，不表示缺陷已修复。调用 `settle` 前请先阅读审查；决定权在您。
+
 每次更新都要提供最新 `expected_revision`、当前或更新快照的 `change.review_id`、`reason`。`confirm`／`reject`／`claim_fixed`／`verify_fixed` 必须有非空 `evidence`。例：已经实际获得复现证据后调用：
 
 ```json

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.23.0 — 2026-12-23
 
 In the same local history 303 of 412 finished review runs ended `partial`, and 227 of
 those 303 did so after the reviewer asked for files outside the capture.
@@ -15,6 +15,15 @@ those 303 did so after the reviewer asked for files outside the capture.
   are saved with the review, listed in `repository_reads`, and can locate a finding.
 - `tandem_ask` answers `readable_now` when a requested file is already readable, instead
   of closing the stage as blocked.
+- Findings can be closed after a corrective review. Of 966 open findings in that history,
+  784 were in files reviewed again later and 448 of them in a corrective review, but
+  closing one took two more calls per finding and almost never happened. The reviewer now
+  records `fix_assessment` for each declared finding, and
+  `tandem_findings(action="settle")` closes the ones that hold in one call. The rules for
+  verification are unchanged: a completed, successful review of a confirmed finding.
+- A finished review names what is left in `findings_followup`, and
+  `tandem_findings(action="carryover")` lists earlier unresolved findings in the same
+  files as ready `corrective` references. Nothing is closed or declared automatically.
 - The server instructions fit in 4,096 characters. Claude Code cut them there, and the
   whole section on waiting for results was in the part it dropped. That section now
   comes first.

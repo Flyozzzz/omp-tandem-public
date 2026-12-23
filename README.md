@@ -93,9 +93,9 @@ The agent uses `tandem_review_run`: a saved staged/index snapshot, one independe
 
 See [compact views, runtime identity and recovery](docs/guide.md#compact-contracts) and [operator blocker resolution](docs/guide.md#operator-unblock). Hints and notifications grant no authority; resolving a blocker never resumes or authorizes work. Independent acceptance is separate from operator application and publication.
 
-Latest published release: **[3.22.0](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.22.0)**. Timed-out work is no longer lost.
+Latest published release: **[3.23.0](https://github.com/Flyozzzz/omp-tandem-public/releases/tag/v3.23.0)**. Reviews no longer stop at a missing neighbour file.
 
-**New in 3.22.0:** a worker knows its time limit and gets one time check before the deadline, so it can finish with an honest report. A turn that is cut off keeps its last visible text. The default limit for `work` turns is 60 minutes instead of 30; an explicit limit is unchanged. An unknown progress event no longer fails the turn, and the server no longer retains 200,000 streamed events per turn. The OMP pin stays at 19.4.0.
+**New in 3.23.0:** an independent reviewer can open other committed files of the reviewed commit, so a review no longer ends as partial because the capture left out a caller or a config file. After a corrective review, one call closes the findings whose fixes hold, and earlier open findings in the same files are listed ready to declare. The server instructions now fit the 4,096 characters Claude Code keeps; the part about waiting for results used to be cut off. The OMP pin stays at 19.4.0.
 
 **Earlier, in 3.21.1:** OMP can compact a long conversation on the provider side and reports it as an `auto_compaction_start` event with the action `remote`. The pinned OMP RPC SDK accepted only `context-full`, `handoff`, `shake` and `snapcompact`, raised `RpcError` on the new value, and the worker exited right after the compaction was written, losing the work and leaving a held `tandem_work` step in `recovery_required`. The SDK pin moves to OMP 18.18.3, whose wire schema accepts `remote`, and a regression test now rejects any pin that does not. Tasks already failed this way are recovered through the usual operator path (`pause`, `reconcile --resolution retry --confirm-stopped`, `resume`).
 

@@ -90,6 +90,10 @@ class FindingChange(_FindingModel):
     reason: _Text
     evidence: list[_Text] = Field(default_factory=list, max_length=30)
     verification_task_id: _Id | None = None
+    fix_assessment: Literal["holds", "incomplete", "not_assessed"] | None = Field(
+        default=None,
+        description="Only with action=note, on a declared finding of a corrective review: does the correction in this snapshot resolve it? holds records your verdict and lets the coordinator close the finding; it does not close it.",
+    )
 
     @model_validator(mode="after")
     def verification_evidence(self) -> Self:
@@ -103,6 +107,8 @@ class FindingChange(_FindingModel):
                 raise ValueError("verify_fixed requires a completed verification task")
         elif self.verification_task_id is not None:
             raise ValueError("verification_task_id is only valid for verify_fixed")
+        if self.fix_assessment is not None and self.action != "note":
+            raise ValueError("fix_assessment is only valid for note")
         return self
 
 
@@ -186,6 +192,19 @@ class FindingStore:
                     result_json TEXT NOT NULL
                 );
             """)
+            # Nullable and written by name, so servers of an earlier version that
+            # still share this database keep appending to the same history.
+            if "fix_assessment" not in {
+                row["name"] for row in db.execute("PRAGMA table_info(finding_history)")
+            }:
+                try:
+                    db.execute(
+                        "ALTER TABLE finding_history ADD COLUMN fix_assessment TEXT"
+                    )
+                except sqlite3.OperationalError as exc:
+                    # Another server of this project added it first.
+                    if "duplicate column" not in str(exc):
+                        raise
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
@@ -629,11 +648,13 @@ class FindingStore:
         validity,
         resolution,
         now,
+        fix_assessment=None,
     ):
         db.execute(
             "INSERT INTO finding_history "
             "(finding_id,revision,action,actor,task_id,review_id,reason,evidence_json,"
-            "verification_task_id,validity,resolution,created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "verification_task_id,validity,resolution,created,fix_assessment) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 finding_id,
                 revision,
@@ -647,6 +668,7 @@ class FindingStore:
                 validity,
                 resolution,
                 now,
+                fix_assessment,
             ),
         )
 
@@ -807,6 +829,7 @@ class FindingStore:
             validity,
             resolution,
             now,
+            change.fix_assessment,
         )
         return self._get(db, finding_id)
 
@@ -820,6 +843,236 @@ class FindingStore:
             )
             db.commit()
             return result
+
+    @staticmethod
+    def _assessments(db, task_id):
+        """The last verdict this reviewer recorded for each finding."""
+        return db.execute(
+            "SELECT h.* FROM finding_history h WHERE h.task_id=? AND h.actor='worker' "
+            "AND h.fix_assessment IS NOT NULL AND h.revision=(SELECT MAX(revision) "
+            "FROM finding_history WHERE finding_id=h.finding_id AND task_id=h.task_id "
+            "AND actor='worker' AND fix_assessment IS NOT NULL) ORDER BY h.finding_id",
+            (task_id,),
+        ).fetchall()
+
+    @staticmethod
+    def _unsettled(db, note):
+        """Why this verdict cannot close its finding; None when it can."""
+        current = db.execute(
+            "SELECT * FROM findings WHERE finding_id=?", (note["finding_id"],)
+        ).fetchone()
+        if current["resolution"] == "verified_fixed":
+            return "already_verified"
+        if note["fix_assessment"] != "holds":
+            return "reviewer_said_" + note["fix_assessment"]
+        if current["validity"] != "confirmed":
+            return "finding_is_" + current["validity"]
+        if db.execute(
+            "SELECT 1 FROM finding_history WHERE finding_id=? AND revision>? "
+            "AND (action<>'claim_fixed' OR review_id<>?) LIMIT 1",
+            (note["finding_id"], note["revision"], note["review_id"]),
+        ).fetchone():
+            return "changed_since_the_review"
+        return None
+
+    def settle(self, task_id):
+        """Close what a finished corrective review said its snapshot resolves.
+
+        Each finding goes through the same claim and verification as separate updates
+        would, with the reviewer's own evidence. Nothing here widens who may verify:
+        the review must be complete and successful, and a verdict other than holds,
+        or a finding that moved on since, stays as it is and is reported.
+        """
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._task(db, task_id)
+            settled, skipped = [], []
+            for note in self._assessments(db, task_id):
+                identifier = note["finding_id"]
+                if reason := self._unsettled(db, note):
+                    skipped.append({"finding_id": identifier, "reason": reason})
+                    continue
+                change = {
+                    "review_id": note["review_id"],
+                    "reason": f"Reviewer verdict of task {task_id}: {note['reason']}",
+                    "evidence": json.loads(note["evidence_json"]) or [note["reason"]],
+                }
+                current = self._row(db, identifier)
+                if current["resolution"] == "open":
+                    current = self._update(
+                        db,
+                        identifier,
+                        {**change, "action": "claim_fixed"},
+                        current["revision"],
+                        None,
+                        "coordinator",
+                    )
+                current = self._update(
+                    db,
+                    identifier,
+                    {
+                        **change,
+                        "action": "verify_fixed",
+                        "verification_task_id": task_id,
+                    },
+                    current["revision"],
+                    None,
+                    "coordinator",
+                )
+                settled.append(
+                    {"finding_id": identifier, "revision": current["revision"]}
+                )
+            db.execute("COMMIT")
+        return {
+            "task_id": task_id,
+            "settled": settled,
+            "skipped": skipped,
+            "verification_scope": "snapshot_only",
+        }
+
+    def _carried(self, db, review_id):
+        """Unresolved findings of earlier snapshots in files this review captured."""
+        created = self._review(db, review_id)
+        manifest = json.loads(
+            db.execute(
+                "SELECT manifest FROM reviews WHERE review_id=?", (review_id,)
+            ).fetchone()["manifest"]
+        )
+        files = {row["path"]: row["selected"]["sha256"] for row in manifest["files"]}
+        declared = {
+            item["finding_id"]
+            for item in (manifest.get("corrective") or {}).get("open_findings", [])
+        }
+        rows = db.execute(
+            "SELECT f.*, json_extract(f.draft_json,'$.location.path') AS path, "
+            "json_extract(f.draft_json,'$.title') AS title, r.created AS captured "
+            "FROM findings f JOIN reviews r ON r.review_id=f.review_id "
+            "WHERE f.validity<>'rejected' AND f.resolution<>'verified_fixed' "
+            "AND r.created<? ORDER BY r.created DESC, f.number",
+            (created,),
+        )
+        return files, [
+            row
+            for row in rows
+            if row["path"] in files and row["finding_id"] not in declared
+        ]
+
+    def carryover(self, review_id, limit=50, offset=0):
+        """Earlier unresolved findings this review did not ask about, ready to declare.
+
+        Each group is one corrective reference for a new capture. A changed file says
+        only that the recorded bytes moved on, never that the defect is gone.
+        """
+        self._page(offset, limit)
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            files, rows = self._carried(db, review_id)
+            page, groups, manifests = rows[offset : offset + limit], {}, {}
+            for row in page:
+                origin = row["review_id"]
+                if origin not in manifests:
+                    manifests[origin] = json.loads(
+                        db.execute(
+                            "SELECT manifest FROM reviews WHERE review_id=?", (origin,)
+                        ).fetchone()["manifest"]
+                    )
+                before = next(
+                    (
+                        item["selected"]["sha256"]
+                        for item in manifests[origin]["files"]
+                        if item["path"] == row["path"]
+                    ),
+                    None,
+                )
+                group = groups.setdefault(
+                    origin,
+                    {
+                        "corrective": {
+                            "previous_review_id": origin,
+                            "previous_code_fingerprint": manifests[origin][
+                                "code_fingerprint"
+                            ],
+                            "open_findings": [],
+                        },
+                        "findings": [],
+                    },
+                )
+                group["corrective"]["open_findings"].append(
+                    {
+                        "finding_id": row["finding_id"],
+                        "expected_revision": row["revision"],
+                    }
+                )
+                group["findings"].append(
+                    {
+                        "finding_id": row["finding_id"],
+                        "title": row["title"],
+                        "path": row["path"],
+                        "validity": row["validity"],
+                        "resolution": row["resolution"],
+                        "file_changed_since": None
+                        if before is None
+                        else before != files[row["path"]],
+                    }
+                )
+        end = offset + len(page)
+        return {
+            "review_id": review_id,
+            "total": len(rows),
+            "groups": list(groups.values()),
+            "next_offset": end if end < len(rows) else None,
+        }
+
+    def followup(self, review_id, task_ids):
+        """What a finished review leaves to do about findings, or None."""
+        requests = []
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            counts, assessed = {"holds": 0, "incomplete": 0, "not_assessed": 0}, set()
+            for task_id in task_ids:
+                task = self._task(db, task_id)
+                report = json.loads(task["report_json"] or "{}")
+                notes = self._assessments(db, task_id)
+                for note in notes:
+                    counts[note["fix_assessment"]] += 1
+                    assessed.add(note["finding_id"])
+                if (
+                    task["status"] == "completed"
+                    and report.get("outcome") == "success"
+                    and any(self._unsettled(db, note) is None for note in notes)
+                ):
+                    requests.append(
+                        {
+                            "tool": "tandem_findings",
+                            "arguments": {"action": "settle", "task_id": task_id},
+                        }
+                    )
+            manifest = json.loads(
+                db.execute(
+                    "SELECT manifest FROM reviews WHERE review_id=?", (review_id,)
+                ).fetchone()["manifest"]
+            )
+            declared = {
+                item["finding_id"]
+                for item in (manifest.get("corrective") or {}).get("open_findings", [])
+            }
+            carried = len(self._carried(db, review_id)[1])
+        if carried:
+            requests.append(
+                {
+                    "tool": "tandem_findings",
+                    "arguments": {"action": "carryover", "review_id": review_id},
+                }
+            )
+        if not declared and not carried:
+            return None
+        return {
+            "declared": len(declared),
+            **counts,
+            "without_verdict": len(declared - assessed),
+            "earlier_open_in_same_files": carried,
+            "next_requests": requests,
+        }
 
     def ingest_report(
         self, db, task_id, findings=(), finding_updates=(), report_id=None

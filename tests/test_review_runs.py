@@ -283,6 +283,20 @@ raise SystemExit(main())
         self.assertTrue(result["independent"]["answer"])
         budget.disable()
 
+    async def test_finding_closure_actions_are_reachable_from_a_finished_run(self):
+        run = await self.begin()
+        result = await self.wait_run(run["run_id"])
+        # Nothing was declared or left open, so the result asks for nothing.
+        self.assertNotIn("findings_followup", result)
+        carried = await self.call(
+            "tandem_findings", action="carryover", review_id=result["review_id"]
+        )
+        self.assertEqual((carried["total"], carried["groups"]), (0, []))
+        settled = await self.call(
+            "tandem_findings", action="settle", task_id=result["task_id"]
+        )
+        self.assertEqual((settled["settled"], settled["skipped"]), ([], []))
+
     async def test_no_author_means_independent_only(self):
         run = await asyncio.to_thread(
             self.runs.start, str(uuid4()), self.request(author_proposal="")
